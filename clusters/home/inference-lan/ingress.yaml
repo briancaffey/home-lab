@@ -127,7 +127,7 @@ metadata:
   annotations:
     gethomepage.dev/enabled: "true"
     gethomepage.dev/name: "piper-tts"
-    gethomepage.dev/description: "CPU TTS: Piper, Norwegian voices (x1)"
+    gethomepage.dev/description: "CPU TTS: Piper, Norwegian and Japanese voices (x1)"
     gethomepage.dev/group: "Inference"
     gethomepage.dev/icon: "mdi-account-voice-outline"
     gethomepage.dev/href: "https://piper.lan/"

@@ -1,6 +1,6 @@
 # piper-tts (github.com/OHF-Voice/piper1-gpl): small VITS voices exported to
-# ONNX, here for Norwegian. CPU ONLY: no GPU, no runtimeClass, no volume. The
-# two Norwegian (Bokmål) voices from Hugging Face rhasspy/piper-voices are baked
+# ONNX, here for Norwegian and Japanese. CPU ONLY: no GPU, no runtimeClass, no
+# volume. The voices from Hugging Face rhasspy/piper-voices are baked
 # into the image (Dockerfile here; multi-arch amd64 + arm64, built off-cluster
 # and pushed to harbor.lan/apps), so the pod needs no network.
 #
@@ -10,8 +10,9 @@
 # API (server.py): Riva-shaped /v1/audio/synthesize + /v1/audio/list_voices
 # (what inference.club's backend speaks to a tts service, same as Magpie and
 # nano-edge-tts), OpenAI-shaped /v1/audio/speech, and a try-it page at /.
-# Voices: no_NO-talesyntese-medium (default) and no_NO-nvcc-medium:<speaker>
-# for its ten speakers. An unknown voice name gets the default voice.
+# Voices: no_NO-talesyntese-medium (default), no_NO-nvcc-medium:<speaker> for
+# its ten speakers, and ja_JP-hi_fi_captain-medium:<female|male> (that one is
+# CC BY-NC-SA, non-commercial). An unknown voice name gets the default voice.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -36,7 +37,7 @@ spec:
         runAsUser: 65534
       containers:
         - name: piper-tts
-          image: harbor.lan/apps/piper-tts:1.8.0-r1
+          image: harbor.lan/apps/piper-tts:1.8.0-r2
           env:
             - name: PORT
               value: "8890"
@@ -96,7 +97,7 @@ metadata:
     inference-club.com/base-path: /v1
     inference-club.com/models: |
       - id: piper-tts
-        name: Piper (Norwegian, CPU)
+        name: Piper (Norwegian, Japanese, CPU)
         input_modalities: [text]
         output_modalities: [audio]
 spec:
