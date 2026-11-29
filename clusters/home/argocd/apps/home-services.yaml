@@ -886,6 +886,33 @@ spec:
     syncOptions:
       - RespectIgnoreDifferences=true
 ---
+# piper-tts: CPU-only Piper TTS with the Norwegian voices, on x1. Plain
+# manifests; the image is built from services/piper-tts/Dockerfile.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: svc-piper-tts
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://forgejo.lan/brian/home-lab.git
+    targetRevision: main
+    path: services/piper-tts
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: inference-club
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers: ["/spec/replicas"]
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
+---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

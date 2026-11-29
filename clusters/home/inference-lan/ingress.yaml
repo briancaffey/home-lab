@@ -13,7 +13,7 @@
 #
 # Naming: short, memorable, one label:
 #   omni.lan asr.lan magpie.lan flux.lan ltx.lan studio-voice.lan
-#   firecrawl.lan acestep.lan dia.lan trellis.lan lmstudio.lan nano.lan
+#   firecrawl.lan acestep.lan dia.lan trellis.lan lmstudio.lan nano.lan piper.lan
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -118,6 +118,31 @@ spec:
           - path: /
             pathType: Prefix
             backend: { service: { name: nano-edge-tts, port: { number: 8880 } } }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lan-piper-tts
+  namespace: inference-club
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: "piper-tts"
+    gethomepage.dev/description: "CPU TTS: Piper, Norwegian voices (x1)"
+    gethomepage.dev/group: "Inference"
+    gethomepage.dev/icon: "mdi-account-voice-outline"
+    gethomepage.dev/href: "https://piper.lan/"
+    gethomepage.dev/pod-selector: "app=piper-tts"
+    gethomepage.dev/siteMonitor: "http://piper-tts.inference-club:8890/health"
+spec:
+  ingressClassName: traefik
+  tls: [{ hosts: ["piper.lan"], secretName: inference-tls }]
+  rules:
+    - host: piper.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: piper-tts, port: { number: 8890 } } }
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

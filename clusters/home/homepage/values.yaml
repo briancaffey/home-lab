@@ -190,6 +190,9 @@ config:
         - nano-edge-tts:
             - abbr: NAN
               href: https://nano.lan/docs
+        - piper-tts:
+            - abbr: PIP
+              href: https://piper.lan/docs
         - flux3-klein:
             - abbr: KLN
               href: https://klein.lan/docs

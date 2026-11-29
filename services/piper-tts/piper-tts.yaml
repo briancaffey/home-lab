@@ -1,0 +1,108 @@
+# piper-tts (github.com/OHF-Voice/piper1-gpl): small VITS voices exported to
+# ONNX, here for Norwegian. CPU ONLY: no GPU, no runtimeClass, no volume. The
+# two Norwegian (Bokmål) voices from Hugging Face rhasspy/piper-voices are baked
+# into the image (Dockerfile here; multi-arch amd64 + arm64, built off-cluster
+# and pushed to harbor.lan/apps), so the pod needs no network.
+#
+# Placement: x1, a CPU-only box with 8 cores and little else to do. It runs
+# anywhere: change the nodeSelector (spark's arm64 works too).
+#
+# API (server.py): Riva-shaped /v1/audio/synthesize + /v1/audio/list_voices
+# (what inference.club's backend speaks to a tts service, same as Magpie and
+# nano-edge-tts), OpenAI-shaped /v1/audio/speech, and a try-it page at /.
+# Voices: no_NO-talesyntese-medium (default) and no_NO-nvcc-medium:<speaker>
+# for its ten speakers. An unknown voice name gets the default voice.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: piper-tts
+  namespace: inference-club
+  labels:
+    app: piper-tts
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: piper-tts
+  template:
+    metadata:
+      labels:
+        app: piper-tts
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: x1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+      containers:
+        - name: piper-tts
+          image: harbor.lan/apps/piper-tts:1.8.0-r1
+          env:
+            - name: PORT
+              value: "8890"
+            - name: DEFAULT_VOICE
+              value: no_NO-talesyntese-medium
+          ports:
+            - name: http
+              containerPort: 8890
+          resources:
+            requests:
+              cpu: 250m
+              memory: 300Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+# Discovery: the in-cluster agent finds this Service by labels. type=tts with
+# no voice-cloning feature = a plain Riva-shaped tts service, like Magpie; the
+# agent tells them apart by the model id on the request.
+apiVersion: v1
+kind: Service
+metadata:
+  name: piper-tts
+  namespace: inference-club
+  labels:
+    inference-club.com/managed: "true"
+    inference-club.com/type: tts
+    inference-club.com/engine: other
+  annotations:
+    inference-club.com/base-path: /v1
+    inference-club.com/models: |
+      - id: piper-tts
+        name: Piper (Norwegian, CPU)
+        input_modalities: [text]
+        output_modalities: [audio]
+spec:
+  selector:
+    app: piper-tts
+  ports:
+    - name: http
+      port: 8890
+      targetPort: http
