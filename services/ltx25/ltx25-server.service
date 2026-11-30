@@ -1,0 +1,24 @@
+# LTX-2.5 server on the a2 HOST (not a pod yet; see ltx25.yaml for why).
+# A systemd USER unit (the box has linger enabled, so it starts at boot):
+#
+#   scp services/ltx25/ltx25-server.service a2:~/.config/systemd/user/
+#   ssh a2 'systemctl --user daemon-reload && systemctl --user enable --now ltx25-server'
+#
+# The server itself is light: each job shells out to the ltx_pipelines CLIs,
+# which load the weights, render and exit. A job needs a2's whole 4090, so
+# keep dia-a2 at 0 replicas while this is in use (Dia runs on a3 instead).
+[Unit]
+Description=LTX-2.5 video server for inference.club (uvicorn :8025)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/ltx25-work/server
+ExecStart=%h/git/LTX-2/.venv/bin/python -m uvicorn ltx_server.ltx25:app --host 0.0.0.0 --port 8025
+Environment=LTX25_MODELS=%h/models/ltx-2.5
+Environment=LTX25_PYTHON=%h/git/LTX-2/.venv/bin/python
+Environment=LTX25_WORKDIR=%h/ltx25-work/jobs
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
