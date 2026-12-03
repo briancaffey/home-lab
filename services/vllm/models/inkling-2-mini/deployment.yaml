@@ -15,9 +15,10 @@
 # TODO(after first boot): record measured non-KV / KV GiB and tokens/s here.
 #
 # Images: with DSpark on, vLLM derives a 2704-token encoder cache, and a large
-# image (4320 embedding tokens seen 2026-12-02) is rejected with a 400. The
-# two flags below raise the per-step budget and the encoder cache (~0.06 GiB,
-# taken from KV) so full-size images fit.
+# image (4320 embedding tokens seen 2026-12-02) is rejected with a 400.
+# --encoder-cache-size raises that. Do NOT also raise --max-num-batched-tokens:
+# at 8192 the engine needs 15.89 GiB KV for one 131072 request and fails to
+# start at GPU_MEM_UTIL 0.30.
 #
 # The model can get stuck in long reasoning loops (model card) — cap output
 # tokens at the caller (LiteLLM max_tokens).
@@ -55,7 +56,6 @@ spec:
                 --gpu-memory-utilization "$GPU_MEM_UTIL" \
                 --kv-cache-dtype fp8 \
                 --enable-prefix-caching \
-                --max-num-batched-tokens 8192 \
                 --encoder-cache-size 16384 \
                 --speculative-config '{"method":"dspark","num_speculative_tokens":7,"draft_sample_method":"probabilistic"}' \
                 --reasoning-parser inkling \
