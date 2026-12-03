@@ -1,0 +1,56 @@
+# Thinking Machines Inkling 2 Mini — looped MoE transformer (24 layers, middle
+# 12 run three times), 26.4B total / ~5.4B effective active, text + image in,
+# text out. The official checkpoint is already mixed NVFP4/MXFP8 (~20 GB), so
+# there is no separate quantized repo to pick.
+#
+# Recipe = vLLM's DGX Spark recipe (recipes.vllm.ai) plus the tool-call flags
+# from the vLLM launch blog. Image is the vendor's launch tag (a cu130 dev
+# build, matches spark's 580 driver); move to a pinned release once vLLM
+# >= 0.35 ships with inkling2_loop support. DSpark speculator is bundled in the
+# model repo (mtp.safetensors), so no separate drafter download.
+#
+# Context: model supports 1M and the Spark recipe caps at 262144; we serve 128K
+# (131072) — Hermes needs >64K. GPU_MEM_UTIL 0.30 keeps the same footprint the
+# Lightning overlay had beside the other spark tenants.
+# TODO(after first boot): record measured non-KV / KV GiB and tokens/s here.
+#
+# The model can get stuck in long reasoning loops (model card) — cap output
+# tokens at the caller (LiteLLM max_tokens).
+#
+# Weights are pre-downloaded on the spark host (~/.cache/huggingface) and the
+# image is pre-pulled; HF_HUB_OFFLINE=1 keeps startup off spark's WiFi.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-llm
+spec:
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: docker.io/vllm/vllm-openai:inkling-2-mini
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: HF_HUB_OFFLINE
+              value: "1"
+            - name: MAX_NUM_SEQS
+              value: "4"
+            - name: MAX_MODEL_LEN
+              value: "131072"
+            - name: GPU_MEM_UTIL
+              value: "0.30"
+          args:
+            - |
+              vllm serve --model thinkingmachines/Inkling-2-Mini \
+                --served-model-name thinkingmachines/Inkling-2-Mini inkling-2-mini \
+                --tensor-parallel-size 1 \
+                --port 8000 --host 0.0.0.0 \
+                --max-model-len "$MAX_MODEL_LEN" \
+                --max-num-seqs "$MAX_NUM_SEQS" \
+                --gpu-memory-utilization "$GPU_MEM_UTIL" \
+                --kv-cache-dtype fp8 \
+                --enable-prefix-caching \
+                --speculative-config '{"method":"dspark","num_speculative_tokens":7,"draft_sample_method":"probabilistic"}' \
+                --reasoning-parser inkling \
+                --enable-auto-tool-choice \
+                --tool-call-parser inkling

@@ -20,9 +20,15 @@ nodeSelector:
   kubernetes.io/arch: amd64
   inference-club.com/box: a2
 
-# LLM goes through LiteLLM in-cluster as route `nemotron-lightning` (chart
-# default): Nemotron 3.5 Lightning on vLLM on the spark box. The earlier
-# route, `spark-omni` (LM Studio), stopped answering in November 2026.
+# LLM goes through LiteLLM in-cluster as route `inkling-2-mini`: Inkling 2
+# Mini on vLLM on the spark box (replaced `nemotron-lightning`, the chart
+# default, on 2026-12-02). Inkling reads images, so vision uses it too.
+inference:
+  llm:
+    model: inkling-2-mini
+    triageModel: inkling-2-mini
+    visionModel: inkling-2-mini
+
 # To bypass the gateway during an outage the model must switch to the id the
 # server itself reports:
 #   inference:

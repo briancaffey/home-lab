@@ -21,16 +21,16 @@ data:
         key_env: LITELLM_API_KEY
         api_mode: chat_completions
         models:
-          # Local: Nemotron 3.5 Lightning on spark's vLLM slot (80K served).
-          nemotron-lightning:
-            context_length: 81920
+          # Local: Inkling 2 Mini on spark's vLLM slot (128K served).
+          inkling-2-mini:
+            context_length: 131072
           nvidia-nemotron-super:
             context_length: 131072
           groq-llama-3.3-70b:
             context_length: 131072
 
     model:
-      default: nemotron-lightning
+      default: inkling-2-mini
       provider: custom:litellm
 
     # The pod IS the sandbox: tool commands run inside this container
