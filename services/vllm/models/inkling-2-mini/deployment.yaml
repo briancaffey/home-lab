@@ -10,15 +10,17 @@
 # model repo (mtp.safetensors), so no separate drafter download.
 #
 # Context: model supports 1M and the Spark recipe caps at 262144; we serve 128K
-# (131072) — Hermes needs >64K. GPU_MEM_UTIL 0.30 keeps the same footprint the
-# Lightning overlay had beside the other spark tenants.
+# (131072) — Hermes needs >64K. GPU_MEM_UTIL is 0.36 (see Images below);
+# Lightning ran at 0.30.
 # TODO(after first boot): record measured non-KV / KV GiB and tokens/s here.
 #
-# Images: with DSpark on, vLLM derives a 2704-token encoder cache, and a large
-# image (4320 embedding tokens seen 2026-12-02) is rejected with a 400.
-# --encoder-cache-size raises that. Do NOT also raise --max-num-batched-tokens:
-# at 8192 the engine needs 15.89 GiB KV for one 131072 request and fails to
-# start at GPU_MEM_UTIL 0.30.
+# Images: the processor is native-resolution (one token per 40x40 px), so a
+# 2600 px image is ~4300 tokens and a 3600 px one ~8100. With DSpark on, vLLM
+# defaults to 2048 scheduled tokens per step and a 2704-token encoder cache:
+# bigger images get a 400 (cache) or hang unscheduled. --max-num-batched-tokens
+# 8192 + --encoder-cache-size 16384 lift that to ~3600 px square. The larger
+# batch budget raises the KV needed for one 131072 request to 15.89 GiB, which
+# does not fit at 0.30 (13.61 GiB available), hence GPU_MEM_UTIL 0.36.
 #
 # The model can get stuck in long reasoning loops (model card) — cap output
 # tokens at the caller (LiteLLM max_tokens).
@@ -44,7 +46,7 @@ spec:
             - name: MAX_MODEL_LEN
               value: "131072"
             - name: GPU_MEM_UTIL
-              value: "0.30"
+              value: "0.36"
           args:
             - |
               vllm serve --model thinkingmachines/Inkling-2-Mini \
@@ -56,6 +58,7 @@ spec:
                 --gpu-memory-utilization "$GPU_MEM_UTIL" \
                 --kv-cache-dtype fp8 \
                 --enable-prefix-caching \
+                --max-num-batched-tokens 8192 \
                 --encoder-cache-size 16384 \
                 --speculative-config '{"method":"dspark","num_speculative_tokens":7,"draft_sample_method":"probabilistic"}' \
                 --reasoning-parser inkling \
