@@ -1,0 +1,63 @@
+# OpenShell — sandbox runtime for AI agents (clusters/home/openshell/README.md).
+#
+# Two Applications, in dependency order:
+#   1. home-agent-sandbox : kubernetes-sigs Agent Sandbox CRD + controller.
+#   2. home-openshell     : the OpenShell gateway (Helm chart from Quay, values
+#                           in this repo). It creates sandboxes as pods in the
+#                           `openshell` namespace.
+#
+# Sandboxes themselves are NOT GitOps objects: they are created through the
+# gateway API (`openshell sandbox create …`) and their state lives in the
+# gateway's database. The policy files and create scripts are in
+# clusters/home/openshell/hermes/.
+#
+# Out-of-band prereq: the `openshell-kek` Secret (see values.yaml header).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: home-agent-sandbox
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://forgejo.lan/brian/home-lab.git
+    targetRevision: main
+    path: clusters/home/openshell/agent-sandbox
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: agent-sandbox-system
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: home-openshell
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: quay.io/ai-openshell/charts
+      chart: openshell
+      targetRevision: 0.1.11
+      helm:
+        releaseName: openshell
+        valueFiles:
+          - $values/clusters/home/openshell/values.yaml
+    - repoURL: https://forgejo.lan/brian/home-lab.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openshell
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

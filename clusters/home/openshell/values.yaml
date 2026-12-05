@@ -1,0 +1,39 @@
+# OpenShell gateway (control plane for agent sandboxes) — chart
+# oci://quay.io/ai-openshell/charts/openshell, deployed by the Argo CD
+# Application `home-openshell` (clusters/home/argocd/apps/home-services.yaml).
+# Docs: https://docs.nvidia.com/openshell/latest/kubernetes/setup
+#
+# Out-of-band prereq (Argo renders with `helm template`, where the chart's
+# `lookup`-based key generation is unavailable):
+#   kubectl create namespace openshell
+#   kubectl -n openshell create secret generic openshell-kek \
+#     --from-literal=key-encryption-key="$(openssl rand -base64 32)"
+# That key encrypts provider credentials in the gateway database. Losing it
+# means re-creating every provider.
+
+# Gateway + its SQLite PVC live on a3: always on, and the PVC is node-local.
+nodeSelector:
+  inference-club.com/box: a3
+
+# Argo cannot run the chart's live-cluster checks at render time.
+agentSandbox:
+  preflight:
+    enabled: false
+storageClass:
+  preflight:
+    enabled: false
+
+server:
+  # No phone-home from the gateway or the supervisors it launches.
+  telemetryEnabled: false
+  dataStorageClass: local-path
+  dataStorageSize: 2Gi
+  workspaceStorageClass: local-path
+  workspaceDefaultStorageSize: 20Gi
+  credentialStorage:
+    existingSecret: openshell-kek
+  drivers:
+    kubernetes:
+      # Needed to pin a sandbox to a node (node_selector) — local-path PVCs
+      # are node-bound. External volumes still need operator approval labels.
+      allowDriverConfig: true
