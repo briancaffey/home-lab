@@ -4,8 +4,8 @@ kind: Kustomization
 # and that sandbox policies point at. See ../README.md.
 resources:
   - namespace.yaml
-  - web-proxy.yaml
   - kube-api.yaml
+  - hermes-bridge.yaml
   - networkpolicy.yaml
 transformers:
   - |-

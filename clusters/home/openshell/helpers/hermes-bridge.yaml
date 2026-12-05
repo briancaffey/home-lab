@@ -1,0 +1,149 @@
+# Stable front door for the sandboxed Hermes API.
+#
+# The Hermes gateway listens on loopback INSIDE its sandbox. OpenShell
+# publishes it as a "sandbox service" on the OpenShell gateway, selected by
+# Host header (default--hermes--api.openshell.localhost). This bridge gives
+# that a normal address:
+#   in-cluster : http://hermes-sandbox.openshell-helpers.svc.cluster.local:8642/v1  (API)
+#                http://hermes-sandbox.openshell-helpers.svc.cluster.local:9119/    (dashboard)
+#   tailnet    : https://hermes-sandbox.<tailnet>.ts.net/  (Ingress below)
+# The API needs Hermes's own bearer key (API_SERVER_KEY) and the dashboard
+# its basic-auth login; the bridge adds no auth and holds no credential. Path taken by a request:
+#   client -> bridge -> OpenShell gateway -> supervisor -> sandbox loopback:8642
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hermes-bridge-config
+data:
+  default.conf: |
+    # Shared upstream settings for both sandbox services.
+    proxy_ssl_server_name on;
+    proxy_ssl_trusted_certificate /etc/openshell-ca/ca.crt;
+    proxy_ssl_verify on;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_read_timeout 1800s;
+    proxy_send_timeout 1800s;
+    client_max_body_size 64m;
+    map $http_upgrade $connection_upgrade { default upgrade; "" ""; }
+
+    # OpenAI-compatible API (sandbox loopback 8642)
+    server {
+      listen 8642;
+      location = /bridge-health { return 200 "ok\n"; }
+      location / {
+        proxy_pass https://openshell.openshell.svc.cluster.local:8080;
+        proxy_set_header Host default--hermes--api.openshell.localhost;
+        proxy_ssl_name default--hermes--api.openshell.localhost;
+        proxy_set_header Connection "";
+      }
+    }
+    # Dashboard (sandbox loopback 9119)
+    server {
+      listen 9119;
+      location / {
+        proxy_pass https://openshell.openshell.svc.cluster.local:8080;
+        proxy_set_header Host default--hermes--dash.openshell.localhost;
+        proxy_ssl_name default--hermes--dash.openshell.localhost;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hermes-bridge
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: hermes-bridge }
+  template:
+    metadata:
+      labels: { app: hermes-bridge }
+      annotations:
+        reloader.stakater.com/auto: "true"
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        inference-club.com/box: a3
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.29-alpine
+          ports:
+            - { name: http, containerPort: 8642 }
+            - { name: dash, containerPort: 9119 }
+          volumeMounts:
+            - { name: config, mountPath: /etc/nginx/conf.d }
+            - { name: openshell-ca, mountPath: /etc/openshell-ca, readOnly: true }
+          readinessProbe:
+            httpGet: { path: /bridge-health, port: http }
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 256Mi }
+      volumes:
+        - name: config
+          configMap: { name: hermes-bridge-config }
+        # Public CA certificate of the OpenShell gateway (no key). Created
+        # out-of-band by scripts/hermes-sandbox.sh from openshell-server-tls.
+        - name: openshell-ca
+          configMap: { name: openshell-gateway-ca }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hermes-sandbox
+spec:
+  selector: { app: hermes-bridge }
+  ports:
+    - { name: api, port: 8642, targetPort: http }
+    - { name: dashboard, port: 9119, targetPort: dash }
+---
+# The bridge is the one helper that takes traffic from outside the sandboxes.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hermes-bridge-ingress
+spec:
+  podSelector:
+    matchLabels: { app: hermes-bridge }
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - { protocol: TCP, port: 8642 }
+        - { protocol: TCP, port: 9119 }
+---
+# https://hermes-sandbox.<tailnet>.ts.net/    -> dashboard (iOS app, browser)
+# https://hermes-sandbox.<tailnet>.ts.net/v1  -> OpenAI-compatible API
+# Tailnet-only; never enable Funnel on this.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hermes-sandbox-ts
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - hermes-sandbox
+  rules:
+    - http:
+        paths:
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: hermes-sandbox
+                port:
+                  number: 8642
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: hermes-sandbox
+                port:
+                  number: 9119

@@ -1,0 +1,116 @@
+# OpenShell policy for the sandboxed Hermes agent ("hermes" sandbox).
+#
+# Read it as three questions:
+#   1. Which files can the agent touch?            -> filesystem_policy  (fixed at creation)
+#   2. Who does it run as?                         -> process            (fixed at creation)
+#   3. Which program may talk to which host?       -> network_policies   (change any time)
+# Everything not listed is denied and logged. The LiteLLM rule is not here:
+# it comes from the `litellm` provider attached to the sandbox, which also
+# injects the key (profiles/litellm-homelab.yaml).
+#
+# Apply a network change to the running sandbox (no restart):
+#   openshell policy set hermes --policy policy.yaml --wait
+# A filesystem/process change needs the sandbox re-created (scripts/hermes-sandbox.sh).
+version: 1
+
+# ── 1. Files ────────────────────────────────────────────────────────────────
+# Read-write: /sandbox only (a 20Gi volume that survives restarts: Hermes
+# state in /sandbox/.hermes, projects in /sandbox/work, deliverables in
+# /sandbox/outbox) and /tmp. The image's own files are read-only, so the agent
+# cannot modify Hermes, system binaries or anything in /etc.
+filesystem_policy:
+  include_workdir: true
+  read_only:
+    - /usr
+    - /lib
+    - /bin
+    - /sbin
+    - /opt
+    - /etc
+    - /proc
+    - /var/log
+    - /dev/urandom
+  read_write:
+    - /sandbox
+    - /tmp
+    - /dev/null
+
+# Landlock is required on every node (kernel >= 6.2). best_effort only relaxes
+# newer optional features; the sandbox still refuses to start without Landlock.
+landlock:
+  compatibility: best_effort
+
+# ── 3. Network ──────────────────────────────────────────────────────────────
+# Each rule = endpoints (host + port) x binaries (which programs). With
+# `protocol: rest` the supervisor also reads the HTTP method and path.
+network_policies:
+
+  # Cluster control. Only kubectl may reach the kube-api helper, which holds
+  # the ServiceAccount (read cluster-wide, edit in inference-club). No token
+  # exists inside the sandbox.
+  kube_api:
+    name: kube-api
+    endpoints:
+      - host: kube-api.openshell-helpers.svc.cluster.local
+        port: 8001
+        protocol: rest
+        enforcement: enforce
+        access: full
+    binaries:
+      - { path: /sandbox/.local/bin/kubectl }
+
+  # Reading the public web: Firecrawl (in-cluster) fetches and searches on the
+  # agent's behalf, so Hermes's web tools can read any public page without the
+  # sandbox itself having open egress.
+  firecrawl:
+    name: firecrawl
+    endpoints:
+      - host: firecrawl.inference-club.svc.cluster.local
+        port: 3002
+        protocol: rest
+        enforcement: enforce
+        access: read-write
+    binaries:
+      - { path: "/opt/hermes/**" }
+      - { path: /usr/bin/curl }
+
+  # Development: code, packages, models, and the browser download that
+  # HyperFrames rendering needs. Any program in the sandbox may use these.
+  dev_hosts:
+    name: dev-hosts
+    endpoints:
+      - { host: github.com, port: 443 }
+      - { host: api.github.com, port: 443 }
+      - { host: codeload.github.com, port: 443 }
+      - { host: "**.githubusercontent.com", port: 443 }
+      - { host: pypi.org, port: 443 }
+      - { host: files.pythonhosted.org, port: 443 }
+      - { host: registry.npmjs.org, port: 443 }
+      - { host: nodejs.org, port: 443 }
+      - { host: huggingface.co, port: 443 }
+      - { host: "**.huggingface.co", port: 443 }
+      - { host: "**.hf.co", port: 443 }
+      - { host: dl.k8s.io, port: 443 }
+      - { host: cdn.dl.k8s.io, port: 443 }
+      - { host: storage.googleapis.com, port: 443 }
+      - { host: googlechromelabs.github.io, port: 443 }
+      - { host: hermes-agent.nousresearch.com, port: 443 }
+    binaries:
+      - { path: "/**" }
+
+  # Home services by name. `.lan` hosts use the mkcert CA, which the
+  # supervisor does not trust, so their TLS is passed through uninspected
+  # (clients inside the sandbox verify it themselves, or use -k).
+  home_services:
+    name: home-services
+    endpoints:
+      - { host: forgejo.lan, port: 443, tls: skip }
+      - { host: club.lan, port: 443, tls: skip }
+      # Filing deliverables: Paperless accepts uploads at /api/documents/post_document/.
+      - host: paperless-webserver.paperless.svc.cluster.local
+        port: 80
+        protocol: rest
+        enforcement: enforce
+        access: read-write
+    binaries:
+      - { path: "/**" }

@@ -1,12 +1,12 @@
-# Only sandbox supervisors may talk to the helpers. Without this, any pod in
-# the cluster could borrow the hermes-sandbox RBAC through kube-api, or use
-# the web proxy.
+# Only sandbox supervisors may talk to kube-api. Without this, any pod in the
+# cluster could borrow the hermes-sandbox RBAC through it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: helpers-ingress-from-supervisors
+  name: kube-api-ingress-from-supervisors
 spec:
-  podSelector: {}
+  podSelector:
+    matchLabels: { app: kube-api }
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -14,28 +14,3 @@ spec:
             matchLabels: { kubernetes.io/metadata.name: openshell }
           podSelector:
             matchLabels: { openshell.ai/boundary-role: supervisor }
----
-# Belt and braces for the web proxy: besides squid's own ACL, the CNI refuses
-# anything but DNS and public addresses.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: web-proxy-egress-public-only
-spec:
-  podSelector:
-    matchLabels: { app: web-proxy }
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - namespaceSelector:
-            matchLabels: { kubernetes.io/metadata.name: kube-system }
-      ports:
-        - { protocol: UDP, port: 53 }
-        - { protocol: TCP, port: 53 }
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
-      ports:
-        - { protocol: TCP, port: 80 }
-        - { protocol: TCP, port: 443 }

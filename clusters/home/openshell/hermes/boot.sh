@@ -6,7 +6,7 @@
 # 127.0.0.1:8642 — OpenShell's service routing fronts it).
 set -eu
 H=/sandbox/.hermes
-mkdir -p "$H" /sandbox/.local/bin /sandbox/.kube /sandbox/work /sandbox/outbox
+mkdir -p "$H" "$H/logs" /sandbox/.local/bin /sandbox/.kube /sandbox/work /sandbox/outbox
 
 if [ ! -f "$H/config.yaml" ]; then
   cat > "$H/config.yaml" <<'CFG'
@@ -65,4 +65,15 @@ current-context: home
 KUBE
 
 cd /sandbox/work
+
+# Dashboard (web UI, also what the Hermes iOS app talks to) on loopback:9119,
+# restarted if it exits. Basic auth is forced by the env the sandbox was
+# created with, because OpenShell publishes this port beyond the sandbox.
+(
+  while true; do
+    hermes dashboard --host 127.0.0.1 --port 9119 --no-open >> /sandbox/.hermes/logs/dashboard.out 2>&1 || true
+    sleep 5
+  done
+) &
+
 exec hermes gateway run
