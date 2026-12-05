@@ -8,7 +8,7 @@
 image:
   # CI writes this line on every push to hn.fm main (12-char commit SHA).
   # Do not edit by hand — the next build overwrites it.
-  tag: "7d8743b95f89"
+  tag: "7d007950d3fc"
 
 secrets:
   create: false
