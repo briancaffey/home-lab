@@ -35,7 +35,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: renovate
-              image: renovate/renovate:44.238.0
+              image: renovate/renovate:45.15.5
               env:
                 - { name: RENOVATE_PLATFORM, value: forgejo }
                 - { name: RENOVATE_ENDPOINT, value: "https://forgejo.lan/api/v1" }
