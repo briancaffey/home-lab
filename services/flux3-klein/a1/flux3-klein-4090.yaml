@@ -2,15 +2,16 @@
 # placement. The DiT is BFL's rowwise FP8 export (variants/fp8r, 6.3 GB,
 # torch._scaled_mm on Ada) next to the bf16 Qwen3-VL-4B encoder (9 GB) and
 # the AE: ~16 GB resident, the rest of the 24 GB for activations. The 9B
-# prompt upsampler does NOT fit beside it, so PUP_MODE=remote borrows the one
-# in the spark pod (POST flux3-klein:8000/v1/upsample) and falls back to the
-# prompt as typed if spark is away.
+# prompt upsampler (18.8 GB) does NOT fit beside it. Since 2026-12-05 it runs
+# BFL's upsampler recipe on Qwen4 in the spark-llm slot (PUP_MODE=openai) and
+# falls back to the prompt as typed if spark is away.
 #
-# Ships at replicas: 0 — a1's 4090 normally belongs to magpie-tts (claims the
-# GPU) + studio-voice (shares it). To run it:
-#   kubectl -n inference-club scale deploy magpie-tts studio-voice --replicas=0
-#   kubectl -n inference-club scale deploy flux3-klein-4090 --replicas=1
-# and the reverse afterwards (replicas is ignored by Argo on all three).
+# This is the lab's FLUX 3 Klein now: the spark builds (flux3-klein,
+# flux3-klein-nim) are parked to leave spark to Qwen4, and magpie-tts /
+# studio-voice moved to blade, so a1's 4090 is FLUX's. Replicas are not
+# Argo-managed; park it with
+#   kubectl -n inference-club scale deploy flux3-klein-4090 --replicas=0
+# (it runs by default: replicas 1 below matches the live state).
 #
 # python:3.12-slim + pip (torch cu130 wheels through a hostPath cache) rather
 # than a multi-GB image: a1's USB WiFi corrupts big image pulls, pip at least
@@ -31,7 +32,7 @@ metadata:
   labels:
     app: flux3-klein-4090
 spec:
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
   selector:
@@ -62,8 +63,12 @@ spec:
             - { name: MODEL_ID, value: flux-3-image-klein-fp8 }
             - { name: FLUX3_SHA, value: bfc8889a4497f846416f253a3972a1941ac698b9 }
             - { name: DIT_QUANT, value: fp8 }
-            - { name: PUP_MODE, value: remote }
-            - { name: PUP_URL, value: "http://flux3-klein.inference-club.svc.cluster.local:8000" }
+            # Upsampling = BFL's pup recipe on Qwen4 (spark-llm) since 2026-12-05:
+            # the 9B pup (18.8 GB) does not fit on a1 and the spark flux3-klein
+            # pod that served it is parked. See PUP_MODE=openai in server.py.
+            - { name: PUP_MODE, value: openai }
+            - { name: PUP_URL, value: "http://spark-llm.inference-club.svc.cluster.local:8000/v1" }
+            - { name: PUP_MODEL, value: qwen4-35b-a3b }
             # 1 MP runs fully resident (~22 GB peak); above ~1.6 MP the encoder
             # parks in system RAM during denoise so 2K fits. 4K doesn't.
             - { name: MAX_SIDE, value: "2048" }

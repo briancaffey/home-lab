@@ -175,51 +175,6 @@ config:
         - GPU Fleet Util:
             - icon: grafana.png
               href: https://grafana.lan/d/gpu-fleet
-    # OpenAPI (/docs) pages for the long-lived inference services — the same
-    # hostnames scripts/containers should target (clusters/home/inference-lan).
-    - Inference API Docs:
-        - qwen3.6-27b:
-            - abbr: Q3
-              href: https://llm.lan/docs
-        - nemotron-asr:
-            - abbr: ASR
-              href: https://asr.lan/docs
-        - magpie-tts:
-            - abbr: TTS
-              href: https://magpie.lan/docs
-        - nano-edge-tts:
-            - abbr: NAN
-              href: https://nano.lan/docs
-        - piper-tts:
-            - abbr: PIP
-              href: https://piper.lan/docs
-        - flux3-klein:
-            - abbr: KLN
-              href: https://klein.lan/docs
-        - qwen-image:
-            - abbr: QWN
-              href: https://qwen.lan/docs
-        - ltx2:
-            - abbr: VID
-              href: https://ltx.lan/docs
-        - studio-voice:
-            - abbr: SV
-              href: https://studio-voice.lan/docs
-        - acestep:
-            - abbr: MUS
-              href: https://acestep.lan/docs
-        - dia:
-            - abbr: DIA
-              href: https://dia.lan/docs
-        - trellis2:
-            - abbr: 3D
-              href: https://trellis.lan/docs
-        - firecrawl:
-            - abbr: FC
-              href: https://firecrawl.lan/admin/CHANGEME/queues
-        - lmstudio:
-            - abbr: LMS
-              href: https://lmstudio.lan/v1/models
         - LiteLLM:
             - abbr: LLM
               href: https://litellm.lan/ui
@@ -255,15 +210,12 @@ config:
   settingsString: |
     title: Brian's Homelab
     headerStyle: boxed
-    # Pin the Inference group (auto-discovered from clusters/home/inference-lan
-    # ingress annotations) to the top as a compact indicator row. Tailnet (the
-    # static group in config.services above) renders as a compact 4-column
-    # row — listing it here alone would hoist it to position #2, so the full
-    # current group order is spelled out to keep everything where it is.
+    # Per-service inference tiles and API-doc bookmarks were retired on
+    # 2026-12-05: inference goes through Inference Club (club.lan), which has
+    # its own tile. Tailnet (the static group in config.services above)
+    # renders as a compact 4-column row; the full group order is spelled out
+    # so listing it doesn't hoist it to the top.
     layout:
-      Inference:
-        style: row
-        columns: 4
       Media: {}
       Infra: {}
       Cluster: {}

@@ -17,24 +17,28 @@ LAN. Live as of 2026-06-29.
 
 ## 🤖 Inference — the AI models  (`inference-club` ns)
 
-Consumed through the inference.club platform/agent, or directly. Every service
-has a stable `.lan` hostname (`clusters/home/inference-lan`) — point scripts
-and containers at these instead of IP:port. `/docs` on each = OpenAPI UI.
+Everything is reached through **Inference Club at https://club.lan**: one UI and
+one OpenAI-style API (`/v1/chat/completions`, `/v1/images/generations`,
+`/v1/audio/speech`, `/v1/catalog`, …) with your club token. The per-service
+`.lan` hostnames were retired on 2026-12-05. Inside the cluster, services can
+also call each other by Service DNS (`<svc>.inference-club.svc.cluster.local`).
 
-| Service | What it does | Reach it |
-|---|---|---|
-| nemotron-omni | LLM (multimodal, vLLM) | **https://omni.lan** · or via LiteLLM |
-| nemotron-asr | Speech-to-text | **https://asr.lan** |
-| magpie-tts | Text-to-speech | **https://magpie.lan** |
-| flux2-klein | Image generation | **https://flux.lan** |
-| qwen-image | Qwen-Image 2.1: text-to-image, editing, RGBA (spark) | **https://qwen.lan** |
-| ltx2 | Video generation | **https://ltx.lan** |
-| studio-voice | Speech enhancement | **https://studio-voice.lan** |
-| firecrawl | URL → markdown scraping | **https://firecrawl.lan** (no /docs) |
-| acestep | Music generation (parked) | **https://acestep.lan** |
-| dia | Voice cloning / dialogue (parked) | **https://dia.lan** |
-| trellis2 | TRELLIS.2 image-to-3D (a2 4090) | **https://trellis.lan** |
-| lmstudio | LLM headless (parked) | **https://lmstudio.lan** |
+| Service | Node | What it does | Model id at club.lan |
+|---|---|---|---|
+| spark-llm (vLLM slot) | spark | LLM: text + images, tools, 256K | `qwen4-35b-a3b` |
+| flux3-klein-4090 | a1 | Text-to-image, editing (FLUX 3 Klein fp8) | `flux-3-image-klein-fp8` |
+| acestep | spark | Music generation | `acestep-v15-turbo` |
+| nemotron-asr | spark | Speech-to-text | `nvidia/nemotron-3.5-asr-streaming-0.6b` |
+| magpie-tts | blade | Text-to-speech (NIM) | `magpie-tts-multilingual` |
+| studio-voice | blade | Speech enhancement (NIM) | `maxine-studio-voice` |
+| dia | a3 | Dialogue TTS | `dia-1.6b` |
+| nano-edge-tts | t430 | CPU TTS | `nano-edge-tts` |
+| piper-tts | x1 | CPU TTS | `piper-tts` |
+| ltx25 | a2 | Audio + video generation (on demand) | `ltx-2.5` |
+| firecrawl | a3 | URL → markdown scraping | `firecrawl` |
+
+LiteLLM (https://litellm.lan) stays as the in-cluster LLM gateway for agents
+(Hermes, hn.fm text) and its admin UI.
 
 ---
 

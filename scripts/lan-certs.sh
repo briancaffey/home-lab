@@ -13,7 +13,7 @@ set -euo pipefail
 # non-browser clients, but Chrome/Firefox reject wildcards directly under a
 # TLD (needs >= 2 dots, i.e. *.x.lan would work but *.lan does not) — relying
 # on it produces ERR_CERT_COMMON_NAME_INVALID.
-HOSTS=(headlamp.lan home.lan grafana.lan openwebui.lan jupyter.lan invokeai.lan abs.lan jellyfin.lan vault.lan harbor.lan speedtest.lan netdata.lan forgejo.lan immich.lan music.lan paperless.lan phoenix.lan pihole.lan litellm.lan milvus.lan manyfold.lan gatus.lan hermes.lan omni.lan asr.lan magpie.lan nano.lan piper.lan flux.lan qwen.lan klein.lan ltx.lan studio-voice.lan firecrawl.lan acestep.lan dia.lan trellis.lan lmstudio.lan kube-ops-view.lan rampart.lan longhorn.lan mailpit.lan argocd.lan hello.lan prometheus.lan clusterscape.lan qbittorrent.lan code.lan backups.lan scrutiny.lan dozzle.lan it-tools.lan karma.lan docs.lan club.lan dagster.lan hnfm.lan stow.lan supreme.lan langfuse.lan openobserve.lan jaeger.lan parseable.lan signoz.lan uptrace.lan tempo.lan lgtm.lan "*.lan")
+HOSTS=(headlamp.lan home.lan grafana.lan openwebui.lan jupyter.lan invokeai.lan abs.lan jellyfin.lan vault.lan harbor.lan speedtest.lan netdata.lan forgejo.lan immich.lan music.lan paperless.lan phoenix.lan pihole.lan litellm.lan milvus.lan manyfold.lan gatus.lan hermes.lan kube-ops-view.lan rampart.lan longhorn.lan mailpit.lan argocd.lan hello.lan prometheus.lan clusterscape.lan qbittorrent.lan code.lan backups.lan scrutiny.lan dozzle.lan it-tools.lan karma.lan docs.lan club.lan dagster.lan hnfm.lan stow.lan supreme.lan langfuse.lan openobserve.lan jaeger.lan parseable.lan signoz.lan uptrace.lan tempo.lan lgtm.lan "*.lan")
 
 # secret-name : namespace
 SECRETS=(
@@ -40,10 +40,8 @@ SECRETS=(
   "manyfold-tls:manyfold"
   "gatus-tls:gatus"
   "hermes-tls:hermes"
-  # One shared secret for ALL inference .lan ingresses (omni.lan, asr.lan,
-  # magpie.lan, flux.lan, ltx.lan, …). Each hostname must also be in HOSTS
-  # above — browsers do not accept the *.lan wildcard (see NOTE there).
-  "inference-tls:inference-club"
+  # (inference-tls / the per-service inference .lan hosts were retired on
+  # 2026-12-05: inference goes through Inference Club at club.lan.)
   "club-tls:inference-club-web"
   "kube-ops-view-tls:kube-ops-view"
   "rampart-tls:rampart"
