@@ -11,7 +11,7 @@ repo_path: services/qwen-image/
 Qwen-Image 目前是 `replicas: 0`。[FLUX 3 Image Klein](./flux3-klein.md) 接替了它在 spark 上的位置，因为两者放不下、挤不进 LM Studio、acestep 和 nemotron-asr 的旁边。2026 年 12 月，spark 的内存给了 [Qwen4 LLM](./inference-fleet.md)，我把 Qwen-Image 的权重连同其他退役模型一起从 spark 的 Hugging Face 缓存里删掉了。现在要把它请回来，得通过 spark 那条慢吞吞的 WiFi 重新下载约 33 GB，还得腾出内存。本页其余部分描述的是它在线时的运行方式。
 :::
 
-**这是什么：** [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1)，阿里巴巴的开放权重图像模型（2026-09-20 发布），由一个包着 diffusers `QwenImage21Pipeline` 的小 FastAPI 服务在 `https://qwen.lan` 上提供。一条流水线干四件事：文生图、基于最多十张参考图的编辑（在提示词里用"image 1、image 2……"指代它们）、区域引导编辑（在参考图上画个红圈，或者把遮罩当作第二张参考图传入），以及原生 RGBA 输出——提示词里写上"This is an RGBA image with transparency … the background is transparent"，拿到的就是货真价实的透明 PNG，不需要再抠一遍背景。
+**这是什么：** [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1)，阿里巴巴的开放权重图像模型（2026-09-20 发布），由一个包着 diffusers `QwenImage21Pipeline` 的小 FastAPI 服务提供。一条流水线干四件事：文生图、基于最多十张参考图的编辑（在提示词里用"image 1、image 2……"指代它们）、区域引导编辑（在参考图上画个红圈，或者把遮罩当作第二张参考图传入），以及原生 RGBA 输出——提示词里写上"This is an RGBA image with transparency … the background is transparent"，拿到的就是货真价实的透明 PNG，不需要再抠一遍背景。
 
 **我为什么要跑它：** 为了文字。我停在替补席上的每一个图像模型都能画出漂亮的画，然后把任何带字的东西糊成一团。Qwen-Image 能画出带价格的菜单、带对白的漫画、中英文同框的海报——而且在我的抽查里，文字一个字母都没错。这一点，再加上用一句话就能描述、不用拖节点图的编辑能力，值得我为它的安置折腾一番。
 
@@ -38,7 +38,7 @@ flowchart TD
     C["家 · spark<br/>整条流水线常驻，bf16（约 32 GB）"]
     A -->|"每张图 5 分钟以上：62 GB 内存缓存不住<br/>33 GB 的 mmap 权重，每次调用都重读 HDD"| B
     B -->|"1024² 约 30 秒一张，但 4-bit 视觉塔<br/>跟不上参考图；两张参考图就和 Dia 一起 OOM"| C
-    C --> D(("qwen.lan<br/>生成或编辑约 60 秒，2K 可用"))
+    C --> D(("对外服务<br/>生成或编辑约 60 秒，2K 可用"))
 ```
 
 **尝试 1——a3，CPU 卸载。** diffusers 的 `enable_model_cpu_offload` 每次只把一个组件放在 GPU 上（峰值约 18 GB），装得下。问题是：每次调用都要把 33 GB 从 CPU 内存重新过一遍，而 a3——控制平面，62 GB 内存本来就很忙——根本缓存不住 33 GB 内存映射的 safetensors。于是"从 CPU 内存读"悄悄变成了"从 5400 转的机械硬盘读"。每张图五分钟以上。结果正确，没法用。
@@ -74,7 +74,7 @@ a3 那一版保留为 [`services/qwen-image/a3-fallback/`](https://github.com/br
 | `POST /v1/images/edits` | OpenAI multipart，`image[]` + `prompt` | 同上 |
 | `GET /files/{name}` | 一张已保存的 PNG | 浏览输出 |
 
-Service 带着和 flux2-klein 一样的 `inference-club.com/type: image` 标签和模型注解，所以智能体不改一行代码就能把它发现为 `input_modalities: [text, image]` 的图像端点。局域网上它是 `qwen.lan`（Traefik + mkcert 证书），Homepage 的 Inference 组里有它的磁贴（缩写 `QWN`），并作为 `svc-qwen-image` 这个 Argo CD Application 部署在 [`clusters/home/argocd/apps/home-services.yaml`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/argocd/apps/home-services.yaml) 里——带着舰队统一的副本数 `ignoreDifferences`，停不停它仍由我说了算。
+Service 带着和 flux2-klein 一样的 `inference-club.com/type: image` 标签和模型注解，所以智能体不改一行代码就能把它发现为 `input_modalities: [text, image]` 的图像端点。它在线时还有自己的 `qwen.lan` 主机名和一个 Homepage 磁贴，这两样已在 2026-12-05 随其他按服务划分的主机名一起撤掉，所以它要是回来，就通过 club.lan 上的 Inference Club 按模型 id 访问。它作为 `svc-qwen-image` 这个 Argo CD Application 部署在 [`clusters/home/argocd/apps/home-services.yaml`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/argocd/apps/home-services.yaml) 里——带着舰队统一的副本数 `ignoreDifferences`，停不停它仍由我说了算。
 
 spark 上的 GPU 共享遵循[舰队页](./inference-fleet.md)的"君子协定"：不声明 `nvidia.com/gpu`，统一内存和那里其他醒着的东西（nemotron-asr、LM Studio）一起用。
 
@@ -82,4 +82,4 @@ spark 上的 GPU 共享遵循[舰队页](./inference-fleet.md)的"君子协定"�
 
 为了搞清楚我到底搭出了什么，我跑了一个 44 条提示词的展示集，覆盖每一项能力：文字渲染（英文和中文、带价格的菜单、信息图、带对白的漫画）、写实摄影、艺术风格、原生 2K 和非正方形宽高比、计数与排版、RGBA 贴纸/logo/抠图、单参考图编辑（换背景、增删物体、换季节、改文字、重打光、外扩画面）、区域引导编辑、多参考图合成，以及一组 CFG 开/关对比。结果生成了一个画廊页面；简短的结论是：文字渲染在我检查的每一处都一个字母不差，而尝试 2 完全做不到的参考图编辑，是这个模型最有用的本事。
 
-manifest：[`services/qwen-image/`](https://github.com/briancaffey/home-lab/tree/main/services/qwen-image)。Ingress 是 [`clusters/home/inference-lan/ingress.yaml`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/inference-lan/ingress.yaml) 里的 `lan-qwen` 块。
+manifest：[`services/qwen-image/`](https://github.com/briancaffey/home-lab/tree/main/services/qwen-image)。

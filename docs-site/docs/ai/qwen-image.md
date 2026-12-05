@@ -11,7 +11,7 @@ repo_path: services/qwen-image/
 Qwen-Image is at `replicas: 0`. [FLUX 3 Image Klein](./flux3-klein.md) took its spark slot, because the two don't fit together next to LM Studio, acestep and nemotron-asr. In December 2026 spark's memory went to the [Qwen4 LLM](./inference-fleet.md), and I deleted Qwen-Image's weights from spark's Hugging Face cache along with the other retired models. Bringing it back now means downloading about 33 GB again over spark's slow WiFi, and finding the memory. The rest of this page describes how it ran while it was live.
 :::
 
-**What it is:** [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1), Alibaba's open-weight image model (released 2026-09-20), served at `https://qwen.lan` by a small FastAPI wrapper around diffusers' `QwenImage21Pipeline`. One pipeline does four jobs: text-to-image, editing against up to ten reference images (you refer to them as "image 1, image 2, …" in the prompt), region-guided edits (draw a red circle on the reference, or pass a mask as a second reference), and native RGBA output — ask for "an RGBA image with transparency … the background is transparent" and you get a real transparent PNG, no background-removal pass.
+**What it is:** [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1), Alibaba's open-weight image model (released 2026-09-20), served by a small FastAPI wrapper around diffusers' `QwenImage21Pipeline`. One pipeline does four jobs: text-to-image, editing against up to ten reference images (you refer to them as "image 1, image 2, …" in the prompt), region-guided edits (draw a red circle on the reference, or pass a mask as a second reference), and native RGBA output — ask for "an RGBA image with transparency … the background is transparent" and you get a real transparent PNG, no background-removal pass.
 
 **Why I run it:** text. Every image model I have parked on the bench draws lovely pictures and mangles anything with letters in it. Qwen-Image renders a menu with prices, a comic with lettering, a poster with Chinese and English in the same frame — and in my spot checks the text came out letter-perfect. That, plus edits I can describe in one sentence instead of a node graph, was worth the fight it took to place it.
 
@@ -38,7 +38,7 @@ flowchart TD
     C["Home · spark<br/>whole pipeline resident, bf16 (~32 GB)"]
     A -->|"5+ min per image: 62 GB of RAM can't cache<br/>33 GB of mmap'd weights, so every call re-reads the HDD"| B
     B -->|"~30 s per 1024² image, but the 4-bit vision tower<br/>can't follow references; two refs OOM next to Dia"| C
-    C --> D(("qwen.lan<br/>~60 s per image or edit, 2K works"))
+    C --> D(("served<br/>~60 s per image or edit, 2K works"))
 ```
 
 **Attempt 1 — a3, CPU offload.** diffusers' `enable_model_cpu_offload` keeps one component on the GPU at a time (about 18 GB peak), which fits. The catch: every call streams all 33 GB back through from CPU RAM, and a3 — the control plane, with 62 GB of RAM already busy — cannot keep 33 GB of memory-mapped safetensors cached. So "from CPU RAM" quietly became "from the 5400 rpm hard disk." Five-plus minutes per image. Correct, unusable.
@@ -74,7 +74,7 @@ The server is a ConfigMap-mounted `server.py` — one generation at a time behin
 | `POST /v1/images/edits` | OpenAI multipart, `image[]` + `prompt` | same |
 | `GET /files/{name}` | a saved PNG | browsing outputs |
 
-The Service carries the same `inference-club.com/type: image` labels and model annotations as flux2-klein, so the agent discovers it as an image endpoint with `input_modalities: [text, image]` and no code change. On the LAN it is `qwen.lan` (Traefik, mkcert cert) with a Homepage tile in the Inference group (abbreviation `QWN`), and it deploys as the `svc-qwen-image` Argo CD Application in [`clusters/home/argocd/apps/home-services.yaml`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/argocd/apps/home-services.yaml) — with the fleet-wide `ignoreDifferences` on replicas, so parking it is still mine to decide.
+The Service carries the same `inference-club.com/type: image` labels and model annotations as flux2-klein, so the agent discovers it as an image endpoint with `input_modalities: [text, image]` and no code change. While it was live it also had its own `qwen.lan` hostname and a Homepage tile. Both were retired on 2026-12-05 with the other per-service hostnames, so if it comes back it's reached through Inference Club at club.lan, by model id. It deploys as the `svc-qwen-image` Argo CD Application in [`clusters/home/argocd/apps/home-services.yaml`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/argocd/apps/home-services.yaml) — with the fleet-wide `ignoreDifferences` on replicas, so parking it is still mine to decide.
 
 GPU sharing on spark follows the honor system from the [fleet page](./inference-fleet.md): no `nvidia.com/gpu` claim, unified memory shared with whatever else is awake there (nemotron-asr, LM Studio).
 
@@ -82,4 +82,4 @@ GPU sharing on spark follows the honor system from the [fleet page](./inference-
 
 To find out what I had actually built, I ran a 44-prompt showcase across every capability: text rendering (English and Chinese, menus with prices, infographics, comics with lettering), photorealism, art styles, native 2K and non-square aspect ratios, counting and layout, RGBA stickers/logos/cutouts, single-reference edits (background swap, add/remove objects, change the season, edit text, relight, outpaint), region-guided edits, multi-reference composition, and a CFG on/off pair. A gallery page was generated from the results; the short version is that text rendering was letter-perfect everywhere I checked, and the reference edits that Attempt 2 could not do at all are the model's most useful trick.
 
-Manifests: [`services/qwen-image/`](https://github.com/briancaffey/home-lab/tree/main/services/qwen-image). The ingress is the `lan-qwen` block in [`clusters/home/inference-lan/ingress.yaml`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/inference-lan/ingress.yaml).
+Manifests: [`services/qwen-image/`](https://github.com/briancaffey/home-lab/tree/main/services/qwen-image).

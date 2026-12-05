@@ -7,11 +7,11 @@ repo_path: services/nano-edge-tts/
 
 # nano-edge-tts
 
-**What it is:** [drmhse/nano-edge-tts](https://huggingface.co/drmhse/nano-edge-tts), a small text-to-speech model, served at `https://nano.lan` by a FastAPI wrapper. It is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) with one part swapped out. Kokoro's text side (the part that turns words into phonemes, timing and pitch) is unchanged. The 53M-parameter decoder that turns all of that into a waveform is replaced by a 1.75M-parameter harmonic-plus-noise decoder. It's Apache-2.0 and English only: 28 US and UK voices. Spanish, French, Hindi, Italian and Portuguese voices load and make sound, but upstream calls them untested, and so do I.
+**What it is:** [drmhse/nano-edge-tts](https://huggingface.co/drmhse/nano-edge-tts), a small text-to-speech model, served by a FastAPI wrapper and reached through Inference Club at club.lan as `nano-edge-tts`. It is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) with one part swapped out. Kokoro's text side (the part that turns words into phonemes, timing and pitch) is unchanged. The 53M-parameter decoder that turns all of that into a waveform is replaced by a 1.75M-parameter harmonic-plus-noise decoder. It's Apache-2.0 and English only: 28 US and UK voices. Spanish, French, Hindi, Italian and Portuguese voices load and make sound, but upstream calls them untested, and so do I.
 
 **Why I run it:** the quick honest take is that every other model on this site needs a GPU, and this one runs on the weakest computer I own. It lives on [t430](/hardware/nodes#t430--the-second-laptop-node), a 2012 ThinkPad with an i5-3320M that had no workloads at all before this. On that machine it makes speech about 7 times faster than real time. Stock Kokoro on the same laptop can't keep up with real time. I wanted a voice that is always on, costs no VRAM, and doesn't take 40 minutes to wake up, and this is it.
 
-{/* screenshot: ai/nano-edge-tts-try-it-page.png — the try-it page at nano.lan with a voice picked and the audio player showing */}
+{/* screenshot: ai/nano-edge-tts-club-playground.png — the club.lan playground with nano-edge-tts picked, a voice chosen and the audio player showing */}
 
 ## Where it lives
 
@@ -20,7 +20,7 @@ flowchart LR
     T["text"] --> K["Kokoro-82M text side<br/>(unchanged)"]
     K --> D["nano decoder<br/>1.75M params<br/>harmonic + noise"]
     K -.->|"decoder: kokoro<br/>(A/B listening)"| O["Kokoro decoder<br/>53M params"]
-    D --> W(("audio<br/>nano.lan"))
+    D --> W(("audio<br/>via club.lan"))
     O -.-> W
     subgraph t430["t430 · 2012 ThinkPad · no GPU"]
         K
@@ -81,7 +81,7 @@ A few things the server adds on top of the model:
 - **Streaming**, one sentence at a time, as wav or pcm.
 - **A `decoder: kokoro` switch** that runs the original 53M decoder instead, so I can listen to both on the same text. Keeping it loaded costs about 250 MB of RAM. It's there for A/B listening.
 
-On the LAN it's `nano.lan` (Traefik, mkcert cert), with a Homepage tile and a docs bookmark pointing at `/docs`.
+There's no `nano.lan` anymore. It had its own hostname and a Homepage tile until 2026-12-05, when I retired the per-service hostnames and made club.lan the one way in. The try-it page and `/docs` are still served, so a port-forward reaches them when I'm debugging the server itself.
 
 ## A second voice in the club
 

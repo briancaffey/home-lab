@@ -23,7 +23,7 @@ a1 和 t430 是我目前仅有的两个有线节点。它们挂在一台 Netgear
 
 DGX Spark 一次只在一个槽位里跑一个 LLM，Hermes、hn.fm 和我的 LiteLLM 网关都调用它。从今天起，那是 **FP8 版的 Qwen4-35B-A3B**：一个混合式混合专家模型，总共 35B 参数，每个 token 激活 3B，外加一张 20B 的 n-gram 嵌入表和一个用于推测解码的 MTP 头。它接受文字、图像和视频，我给它开了 256K 上下文。
 
-让它启动起来试了三次，教训是关于统一内存的。vLLM 的 `gpu_memory_utilization` 决定引擎占内存的比例。权重大约 38 GiB，所以我第一次用的是 0.42，引擎拒绝启动。在普通 GPU 上，那张 20 GB 的 n-gram 表放在锁页的主机内存里，不算进这个预算。在 Spark 上，主机内存和 GPU 内存是同一块内存，所以它也算，读取 56 GB 检查点产生的页缓存也算。到 0.62 它还是拒绝，因为剩下的 KV 缓存连一个满长度请求都装不下。到 0.70，它有大约 11 GiB 的 KV 缓存，约合 70.4 万个 token。为了腾地方，我停放了 Spark 上的 FLUX 3 Klein NIM。FLUX 3 Klein 现在改由 a1 的 4090 提供服务。
+让它启动起来试了三次，教训是关于统一内存的。vLLM 的 `gpu_memory_utilization` 决定引擎占内存的比例。权重大约 38 GiB，所以我第一次用的是 0.42，引擎拒绝启动。在普通 GPU 上，那张 20 GB 的 n-gram 表放在锁页的主机内存里，不算进这个预算。在 Spark 上，主机内存和 GPU 内存是同一块内存，所以它也算，读取 56 GB 检查点产生的页缓存也算。到 0.62 它还是拒绝，因为剩下的 KV 缓存连一个满长度请求都装不下。到 0.70，它有大约 11 GiB 的 KV 缓存，约合 70.4 万个 token。为了腾地方，我停放了 Spark 上的 FLUX 3 Klein NIM。FLUX 3 Klein 现在改由 a1 的 4090 提供服务，它的提示词扩写器则在 Qwen4 上跑 BFL 自己的配方，不额外占用显存。
 
 我还从上一个模型 Inkling 2 Mini 身上学到了东西，它在这个槽位里待了三天。一张超过 vLLM 调度预算的图片不会干净地失败：它要么挂着，要么返回 400。所以 Qwen4 在入口处就把图片限制在 4 MP。在切换任何东西之前，我先跑了一套 17 个用例的测试，又跑了一轮压力测试：一张 12 MP 的图、纯噪声、一张全景图、一个请求塞 8 张图、6 个并发请求，以及藏在 15 万 token 里的一根针。没有一次重启。然后 LiteLLM、Hermes、hn.fm 和 club.lan 都切了过去。给客户端提个醒：reasoning effort 只接受 `low`、`high`、`xhigh` 或 `off`，没有 `medium`。
 
@@ -44,7 +44,7 @@ Magpie 是 NVIDIA 的 TTS NIM，以前每次启动都要从零编译 TensorRT �
 
 ## 大扫除
 
-a2 上一个旧的 Cloudflare 隧道没了，所以实验室里现在没有任何东西能从公网访问。local-studio 没了。Spark 上退役的几代模型也没了（Ripple-65B、Nemotron 3 Nano、Nemotron Omni、Bolt、Qwen-Image 2.1 和 Qwen3.6-27B），大约 420 GB。其他节点上的 Docker 镜像、venv 卷和缓存，加起来又是大约 730 GB。
+a2 上一个旧的 Cloudflare 隧道没了，所以实验室里现在没有任何东西能从公网访问。local-studio 没了。按服务划分的推理主机名（`trellis.lan`、`nano.lan` 等十几个）也没了：现在每个模型都只从 club.lan 上的 Inference Club 进。Spark 上退役的几代模型也没了（Ripple-65B、Nemotron 3 Nano、Nemotron Omni、Bolt、Qwen-Image 2.1 和 Qwen3.6-27B），大约 420 GB。其他节点上的 Docker 镜像、venv 卷和缓存，加起来又是大约 730 GB。
 
 ## 我带走的东西
 

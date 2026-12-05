@@ -7,11 +7,11 @@ repo_path: services/
 
 # The Inference Fleet
 
-**What it is:** a namespace called `inference-club` where AI models live as Kubernetes services — a multimodal LLM, speech-to-text, text-to-speech, image generation, video generation, image-to-3D, speech enhancement, web scraping, and a bench of parked experiments. Each one is a container wrapping a model server (most are [vLLM](https://github.com/vllm-project/vllm), some are NVIDIA NIMs or custom servers), and each gets a stable `https://<name>.lan` address with an OpenAPI page at `/docs`.
+**What it is:** a namespace called `inference-club` where AI models live as Kubernetes services — a multimodal LLM, speech-to-text, text-to-speech, image generation, video generation, image-to-3D, speech enhancement, web scraping, and a bench of parked experiments. Each one is a container wrapping a model server (most are [vLLM](https://github.com/vllm-project/vllm), some are NVIDIA NIMs or custom servers). They all sit behind one front door: **Inference Club at club.lan**, which gives me one UI and one OpenAI-style API (`/v1/chat/completions`, `/v1/images/generations`, `/v1/audio/speech`, `/v1/catalog`, …) with a club token. You pick a service by model id. Each service used to have its own `https://<name>.lan` hostname too. I retired those on 2026-12-05: Inference Club is the one interface for inference now. In-cluster callers use Service DNS (`<svc>.inference-club.svc.cluster.local`), and [LiteLLM](./litellm.md) at litellm.lan stays as the in-cluster LLM gateway and admin UI.
 
 **Why I run it:** because "call an API" and "own the API" are different hobbies. Running models at home means no per-token bills for experimentation, no rate limits, no data leaving the house — and a forcing function to actually understand GPUs, VRAM, and scheduling. The fleet is the *reason* this cluster exists; everything else on this site is supporting cast.
 
-{/* screenshot: ai/inference-fleet-homepage-tiles.png — the Inference group on home.lan, compact indicator row */}
+{/* screenshot: ai/inference-fleet-club-catalog.png — the model catalog at club.lan, one card per service */}
 
 ## The roster
 
@@ -50,13 +50,15 @@ flowchart LR
 
 ## Daily drivers
 
+The names in code below are model ids at club.lan.
+
 - **Chat, reasoning, vision and agent work** from the spark LLM slot, almost always through [LiteLLM](./litellm.md) rather than called directly. Since December 2026 the slot runs Qwen4-35B-A3B in FP8, which is also [Hermes](./hermes.md)'s local brain and what [hn.fm](../media/hnfm.md) uses to write, triage and look at images
-- **Transcription** via `asr.lan` — audio in, text out, runs on spark's unified memory
-- **Voices** from `magpie.lan` — NVIDIA's Magpie TTS, the voice behind various projects, which [lives on blade](#voices-live-on-blade) — and, since November 2026, from `nano.lan`: [nano-edge-tts](./nano-edge-tts.md), an English-only Kokoro variant that needs no GPU at all. It runs on t430, a 2012 ThinkPad, at about 7x real time, and is ready about 20 seconds after it starts
-- **Scraping** with `firecrawl.lan` — URL in, clean markdown out, feeds agents
-- **Images and edits** from [FLUX 3 Image Klein](./flux3-klein.md): text-to-image, edits from up to ten references and bounding-box layout. Since December 2026 it is served by the fp8 build on a1's 4090. The bf16 build and the NVIDIA NIM build on spark are both parked to make room for the LLM, and with them the prompt upsampler, so for now prompts reach the model as typed
-- **Images with words in them** from `qwen.lan` — [Qwen-Image 2.1](./qwen-image.md), parked since November. Its weights were deleted from spark in December, so bringing it back now means a fresh download as well as finding the memory
-- **3D meshes** from `trellis.lan` — [TRELLIS.2](./trellis2.md): one image in, a textured GLB out in about a minute. It moved off spark onto a2's 4090 in November 2026 and claims that card exclusively, taking turns with the host-run LTX-2.5 video server. Both start on demand, and since December nothing else is scheduled on that card
+- **Transcription** with `nvidia/nemotron-3.5-asr-streaming-0.6b` — audio in, text out, runs on spark's unified memory
+- **Voices** from `magpie-tts-multilingual`, NVIDIA's Magpie TTS, the voice behind various projects, which [lives on blade](#voices-live-on-blade), and, since November 2026, from `nano-edge-tts`: [nano-edge-tts](./nano-edge-tts.md), an English-only Kokoro variant that needs no GPU at all. It runs on t430, a 2012 ThinkPad, at about 7x real time, and is ready about 20 seconds after it starts
+- **Scraping** with `firecrawl` — URL in, clean markdown out, feeds agents
+- **Images and edits** from [FLUX 3 Image Klein](./flux3-klein.md): text-to-image, edits from up to ten references and bounding-box layout. Since December 2026 it is served by the fp8 build on a1's 4090. The bf16 build and the NVIDIA NIM build on spark are both parked to make room for the LLM. The prompt upsampler [now runs BFL's recipe on Qwen4](./flux3-klein.md#the-upsampler-on-qwen4), so it costs no extra VRAM
+- **Images with words in them** from [Qwen-Image 2.1](./qwen-image.md), parked since November. Its weights were deleted from spark in December, so bringing it back now means a fresh download as well as finding the memory
+- **3D meshes** from `trellis-2`: [TRELLIS.2](./trellis2.md): one image in, a textured GLB out in about a minute. It moved off spark onto a2's 4090 in November 2026 and claims that card exclusively, taking turns with the host-run LTX-2.5 video server. Both start on demand, and since December nothing else is scheduled on that card
 - **Unparking something** when a project needs it: one `kubectl scale` and a model wakes up
 
 ## Voices live on blade

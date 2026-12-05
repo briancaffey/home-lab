@@ -7,11 +7,11 @@ repo_path: services/nano-edge-tts/
 
 # nano-edge-tts
 
-**这是什么：** [drmhse/nano-edge-tts](https://huggingface.co/drmhse/nano-edge-tts)，一个小型的文字转语音模型，由一个 FastAPI 包装器在 `https://nano.lan` 提供服务。它就是换掉了一个部件的 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)。Kokoro 的文本侧（把文字变成音素、时长和音高的那部分）原封不动。把这些变成波形的那个 5300 万参数的解码器，被换成了一个 175 万参数的"谐波加噪声"解码器。许可证是 Apache-2.0，只支持英语：28 个美式和英式音色。西班牙语、法语、印地语、意大利语和葡萄牙语的音色能加载、也能出声，但上游说它们未经测试，我也这么说。
+**这是什么：** [drmhse/nano-edge-tts](https://huggingface.co/drmhse/nano-edge-tts)，一个小型的文字转语音模型，由一个 FastAPI 包装器提供服务，通过 club.lan 上的 Inference Club 以 `nano-edge-tts` 访问。它就是换掉了一个部件的 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)。Kokoro 的文本侧（把文字变成音素、时长和音高的那部分）原封不动。把这些变成波形的那个 5300 万参数的解码器，被换成了一个 175 万参数的"谐波加噪声"解码器。许可证是 Apache-2.0，只支持英语：28 个美式和英式音色。西班牙语、法语、印地语、意大利语和葡萄牙语的音色能加载、也能出声，但上游说它们未经测试，我也这么说。
 
 **我为什么要跑它：** 说句实在话，这个网站上其他每个模型都需要 GPU，而这一个跑在我手头最弱的电脑上。它住在 [t430](/hardware/nodes#t430--the-second-laptop-node) 上，一台 2012 年的 ThinkPad，CPU 是 i5-3320M，在此之前一个工作负载都没有。在这台机器上，它生成语音的速度约为实时的 7 倍。同一台笔记本上，原版 Kokoro 连实时都跟不上。我想要一个一直在线、不占 VRAM、也不用花 40 分钟才醒过来的声音，就是它了。
 
-{/* screenshot: ai/nano-edge-tts-try-it-page.png — the try-it page at nano.lan with a voice picked and the audio player showing */}
+{/* screenshot: ai/nano-edge-tts-club-playground.png — the club.lan playground with nano-edge-tts picked, a voice chosen and the audio player showing */}
 
 ## 它住在哪里
 
@@ -20,7 +20,7 @@ flowchart LR
     T["文本"] --> K["Kokoro-82M 文本侧<br/>（原封不动）"]
     K --> D["nano 解码器<br/>175 万参数<br/>谐波 + 噪声"]
     K -.->|"decoder: kokoro<br/>（A/B 对比试听）"| O["Kokoro 解码器<br/>5300 万参数"]
-    D --> W(("音频<br/>nano.lan"))
+    D --> W(("音频<br/>经由 club.lan"))
     O -.-> W
     subgraph t430["t430 · 2012 年的 ThinkPad · 无 GPU"]
         K
@@ -81,7 +81,7 @@ RTF（实时率）是每秒音频所需的计算秒数，所以越低越快，�
 - **流式输出**，一次一句，格式为 wav 或 pcm。
 - **一个 `decoder: kokoro` 开关**，改用原来那个 5300 万参数的解码器，这样我可以拿同一段文字听两种效果。让它常驻要多花大约 250 MB 内存。它就是为 A/B 对比试听准备的。
 
-在局域网上它是 `nano.lan`（Traefik，mkcert 证书），有一个 Homepage 磁贴，还有一个指向 `/docs` 的文档书签。
+`nano.lan` 已经没有了。2026-12-05 之前它有自己的主机名和一个 Homepage 磁贴，那天我撤掉了按服务划分的主机名，让 club.lan 成为唯一的入口。试用页和 `/docs` 仍然在提供，调试服务器本身时用 port-forward 就能访问。
 
 ## 俱乐部里的第二个声音
 

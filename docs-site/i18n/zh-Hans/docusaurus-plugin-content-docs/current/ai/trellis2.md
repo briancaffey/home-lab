@@ -7,7 +7,7 @@ repo_path: services/trellis2/
 
 # TRELLIS.2
 
-**这是什么：** [TRELLIS.2-4B](https://huggingface.co/microsoft/TRELLIS.2-4B)，微软的图生 3D 模型，由一个小小的 FastAPI 包装层在 `https://trellis.lan` 提供服务。你给它一张物体的照片，大约一分钟后它还给你一个带贴图的 GLB 网格，可以直接丢进 Blender、游戏引擎或者浏览器里的查看器。它还能为网格渲染一段转台预览视频。
+**这是什么：** [TRELLIS.2-4B](https://huggingface.co/microsoft/TRELLIS.2-4B)，微软的图生 3D 模型，由一个小小的 FastAPI 包装层提供服务，通过 club.lan 上的 Inference Club 以 `trellis-2` 访问。你给它一张物体的照片，大约一分钟后它还给你一个带贴图的 GLB 网格，可以直接丢进 Blender、游戏引擎或者浏览器里的查看器。它还能为网格渲染一段转台预览视频。
 
 **我为什么要跑它：** 先说句老实话，它是整个舰队里最让我觉得"这怎么可能"的模型。模型生成文字和图片，我早就习惯了；但从一张照片生成一个有真实几何结构、贴图也烘焙好的 3D 物体，每次都还是会让我吃惊。它也是 inference.club 背后唯一一个 `mesh` 类型的服务，所以俱乐部之所以有 3D 接口，全靠它。
 
@@ -29,7 +29,7 @@ flowchart LR
         A2["a2 · RTX 4090<br/>内核 6.8<br/>独占 GPU"]
     end
     S --> A3 -->|"再也不了"| A2
-    A2 --> T(("trellis.lan"))
+    C(("club.lan")) --> A2
 ```
 
 **镜像。** 这是一个新的 amd64 镜像，用 [briancaffey/Trellis2-DGX-Spark-Docker](https://github.com/briancaffey/Trellis2-DGX-Spark-Docker) 里的 `Dockerfile.4090` 构建：CUDA 12.4 上的 torch 2.6、一个预编译的 flash-attn wheel，以及为 4090 的 sm_89 编译好的 TRELLIS CUDA 扩展（nvdiffrast、CuMesh、FlexGEMM、o-voxel）。和 spark 版本不同，TRELLIS 源码和 FastAPI 包装层都直接烤进了镜像，不再依赖节点上放着的某个代码检出。镜像推送到 `harbor.lan/apps`，由 Argo CD 的 `svc-trellis2` Application 部署。
@@ -60,6 +60,6 @@ flowchart LR
 - `GET /health` 是就绪检查。
 - `POST /v1/3d/generations` 是 inference.club 调用的接口：一张图进，一个 GLB（或一段转台预览）出。
 
-Service 带着 `inference-club.com/type: mesh` 标签，并声明了一个模型 id：`trellis-2`。本地开发的 inference.club agent 和 club.lan 的 agent 都通过这些标签发现了它，我也已经经由俱乐部端到端验证过 `/v1/3d/generations`。在局域网里它是 `trellis.lan`（Traefik，mkcert 证书），Homepage 上有一个标着 "TRELLIS.2 image-to-3D (a2 4090)" 的磁贴。
+Service 带着 `inference-club.com/type: mesh` 标签，并声明了一个模型 id：`trellis-2`。本地开发的 inference.club agent 和 club.lan 的 agent 都通过这些标签发现了它，我也已经经由俱乐部端到端验证过 `/v1/3d/generations`。现在俱乐部是唯一的入口。原来的 `trellis.lan` 主机名和它的 Homepage 磁贴，已在 2026-12-05 随其他按服务划分的主机名一起撤掉。
 
 Manifest：[`services/trellis2/trellis2.yaml`](https://github.com/briancaffey/home-lab/blob/main/services/trellis2/trellis2.yaml)。Argo Application：[`clusters/home/argocd/apps/home-services.yaml`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/argocd/apps/home-services.yaml) 里的 `svc-trellis2`。

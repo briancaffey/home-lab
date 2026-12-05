@@ -6,7 +6,7 @@ symlink `AGENTS.md → CLAUDE.md` if you also use other agents.)
 
 ## What this is
 Brian's home cluster: a GPU inference fleet **and** a growing set of self-hosted
-services, all on **k3s**. Four Ubuntu boxes on one LAN, registered to
+services, all on **k3s**. Seven Ubuntu machines on one home LAN, registered to
 inference.club via the `inference-club-agent`. The repo is the source of truth
 for everything that runs on the cluster.
 
@@ -14,22 +14,27 @@ for everything that runs on the cluster.
 private values (see "Secrets & privacy").
 
 ## Cluster topology
-| node  | LAN IP        | tailnet role | arch  | GPU              | k3s role |
-|-------|---------------|--------------|-------|------------------|----------|
-| a3    | 192.168.5.173 | online       | amd64 | RTX 4090         | **server (sole control plane)** + workloads |
-| a1    | 192.168.4.25  | online       | amd64 | RTX 4090         | agent |
-| a2    | 192.168.5.96  | online       | amd64 | RTX 4090         | agent |
-| spark | 192.168.6.19  | (often offline) | arm64 | DGX Spark GB10 (128 GB unified) | agent |
-| blade | 192.168.6.3   | —            | amd64 | RTX 5090 Laptop (24 GB, Blackwell) | agent (laptop, WiFi; joined 2026-11-08; runs studio-voice) |
+| node  | LAN IP        | arch  | GPU / hardware                          | k3s role · main jobs |
+|-------|---------------|-------|-----------------------------------------|----------------------|
+| a3    | 192.168.5.173 | amd64 | RTX 4090                                | **server (sole control plane)** + workloads (dia-a3, firecrawl) |
+| a1    | 192.168.4.25  | amd64 | RTX 4090                                | agent · FLUX 3 Klein (flux3-klein-4090) · **wired** |
+| a2    | 192.168.5.96  | amd64 | RTX 4090                                | agent · Forgejo, Harbor, Argo CD, Pi-hole, media; LTX-2.5 / TRELLIS.2 runs · **dual-boots Windows** |
+| spark | 192.168.6.19  | arm64 | DGX Spark GB10 (128 GB unified)         | agent · spark-llm vLLM slot (Qwen4), acestep, nemotron-asr · sometimes off |
+| blade | 192.168.6.3   | amd64 | RTX 5090 Laptop (24 GB, Blackwell)      | agent · magpie-tts + studio-voice (pinned) · laptop, WiFi, **dual-boots** |
+| x1    | 192.168.5.174 | amd64 | ThinkPad, CPU only                      | agent · Hermes Agent, piper-tts |
+| t430  | 192.168.4.35  | amd64 | ThinkPad, CPU only                      | agent · nano-edge-tts · **wired** |
 
-Node selector convention: pin pods with `nodeSelector: { inference-club.com/box: <a1|a2|a3|spark> }`.
+Node selector convention: pin pods with `nodeSelector: { inference-club.com/box: <a1|a2|a3|spark|blade|x1|t430> }`.
+
+**Network paths:** a1 + t430 are wired on 192.168.4.x behind eero → **Netgear router** → TP-Link switch; if
+both drop at once, power-cycle the Netgear (it hung for ~4.5 days in Dec 2026). Everything else is WiFi.
+a2, spark and blade are often offline on purpose (alerts wait 24 h for them; always-on nodes page at 5 min).
 
 **Known constraints (factor these into recommendations):**
 - **a3 is the only control plane**, on **SQLite** (not HA etcd) — single point of
   failure for the API. HA (3-server embedded etcd) is a known future step.
-- **a1 has flaky USB WiFi** (no wired link): it corrupts multi-GB image pulls and
-  is a poor fit for network-heavy roles (etcd, storage replication).
-  **Build images elsewhere, not on a1.**
+- **a1 is wired since 2026-11** (its old USB WiFi corrupted multi-GB pulls). Still
+  build images on the Forgejo runner / CI, not on a1.
 - **a3 had a kernel-lockup thermal runaway (2026-09-22, docs/22):** two CPUs
   spun in the kernel for 9h on 6.17.0-14, box hot + unreachable. Every node
   now runs `scripts/node-lockup-guard.sh` (lockup ⇒ panic-reboot, iTCO
@@ -42,6 +47,15 @@ Node selector convention: pin pods with `nodeSelector: { inference-club.com/box:
 - **blade** (ex-hostname `razer`) is a WiFi laptop on 192.168.6.x: agent only. Its NVIDIA
   kernel module comes from `linux-modules-nvidia-580-open-<kernel>`; after a kernel bump check
   `nvidia-smi` (on 2026-11-08 it had booted 7.0.0-42 with no module and the GPU was gone).
+  Its NVIDIA user-space packages are marked manual: `nvidia-driver-580-open` can't install
+  there (`libnvidia-egl-gbm1` is pinned to -1), so an `apt autoremove` once purged them.
+- **Kernel + NVIDIA updates are held out of unattended-upgrades** on all GPU nodes
+  (`scripts/node-gpu-update-hold.sh`): they move together, by hand, one node at a time
+  (drain → `apt full-upgrade` → check nvidia.ko for the new kernel → reboot → `nvidia-smi` →
+  uncordon). Before any `apt autoremove` on a GPU node, `apt-get -s autoremove | grep -i nvidia`
+  must be empty.
+- **SSH is key-only on every node** (`scripts/node-ssh-keyonly.sh`). The Mac is the admin hub;
+  node-to-node SSH is intentionally not set up, and nodes don't resolve each other's short names.
 
 ## Repo layout
 - `clusters/home/<service>/` — LAN / cluster services (Homepage, Grafana, Jellyfin,
@@ -55,13 +69,21 @@ Node selector convention: pin pods with `nodeSelector: { inference-club.com/box:
   wildcard cert). `docs/` — guides incl. `docs/05-service-directory.md`.
 
 ## How services are deployed & exposed
-- **Two deploy mechanisms coexist — know which a service uses:**
-  - **kustomize** (most things): `kubectl apply -k clusters/home/<svc>`, or for
-    charts inflated via kustomize `helmCharts`, use the **standalone** kustomize:
-    `kustomize build --enable-helm <dir> | kubectl apply -n <ns> -f -`.
-  - **Helm releases** (e.g. **homepage**): apply with `helm upgrade`, **never**
-    `kubectl apply`. See "Gotchas".
-- **LAN access:** each web UI gets a Traefik ingress at `https://<name>.lan/` with
+- **GitOps is the deploy path:** push to `main` (Forgejo, mirrored to GitHub) and
+  **Argo CD** (~60 apps, app-of-apps) syncs within minutes. Charts inflated via
+  kustomize `helmCharts` need the **standalone** kustomize. A few things are still
+  applied by hand: `observability/litellm/` (`kubectl apply -f`, then restart),
+  `services/flux3-klein/a1/` (its `server.py` ConfigMap does come from Argo's
+  `svc-flux3-klein`), `platform/**`, `clusters/home/gpu/**`. Check for an Argo
+  tracking-id annotation before assuming.
+- **Inference is reached through Inference Club (`https://club.lan`)**: one UI and one
+  OpenAI-style API (chat, images, audio, catalog) with a club token, picked by model id.
+  The per-service `.lan` hostnames (llm/asr/magpie/klein/…) were **retired 2026-12-05**;
+  don't add new ones. In-cluster callers use Service DNS
+  (`<svc>.inference-club.svc.cluster.local`); LiteLLM (`litellm.lan`) stays as the
+  agents' LLM gateway. The Mac's Hermes uses club.lan with the token from
+  `~/.config/inference-club/club-lan.token`.
+- **LAN access:** each (non-inference) web UI gets a Traefik ingress at `https://<name>.lan/` with
   the mkcert `home-tls` wildcard cert (`*.lan`). Add `gethomepage.dev/*`
   annotations on the ingress so Homepage auto-discovers it.
 - **Remote access (Tailscale):** the Tailscale Kubernetes operator exposes select

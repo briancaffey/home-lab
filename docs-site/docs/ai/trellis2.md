@@ -7,7 +7,7 @@ repo_path: services/trellis2/
 
 # TRELLIS.2
 
-**What it is:** [TRELLIS.2-4B](https://huggingface.co/microsoft/TRELLIS.2-4B), Microsoft's image-to-3D model, served at `https://trellis.lan` by a small FastAPI wrapper. You give it one picture of an object. About a minute later you get back a textured GLB mesh you can drop into Blender, a game engine, or a browser viewer. It can also render a turntable preview video of the mesh.
+**What it is:** [TRELLIS.2-4B](https://huggingface.co/microsoft/TRELLIS.2-4B), Microsoft's image-to-3D model, served by a small FastAPI wrapper and reached through Inference Club at club.lan as `trellis-2`. You give it one picture of an object. About a minute later you get back a textured GLB mesh you can drop into Blender, a game engine, or a browser viewer. It can also render a turntable preview video of the mesh.
 
 **Why I run it:** the quick honest take is that it's the most "how is this possible" model in the fleet. Text and images are things I'm used to models producing. A 3D object with real geometry and baked textures, from a single photo, still surprises me every time. It's also the only `mesh`-type service behind inference.club, so it's the reason the club has a 3D endpoint at all.
 
@@ -29,7 +29,7 @@ flowchart LR
         A2["a2 · RTX 4090<br/>kernel 6.8<br/>exclusive GPU claim"]
     end
     S --> A3 -->|"never again"| A2
-    A2 --> T(("trellis.lan"))
+    C(("club.lan")) --> A2
 ```
 
 **The image.** It's a new amd64 image built from `Dockerfile.4090` in [briancaffey/Trellis2-DGX-Spark-Docker](https://github.com/briancaffey/Trellis2-DGX-Spark-Docker): torch 2.6 on CUDA 12.4, a prebuilt flash-attn wheel, and TRELLIS's CUDA extensions (nvdiffrast, CuMesh, FlexGEMM, o-voxel) compiled for the 4090's sm_89. Unlike the spark build, the TRELLIS source and the FastAPI wrapper are baked into the image, so nothing depends on a checkout sitting on the node. It's pushed to `harbor.lan/apps` and deployed by the `svc-trellis2` Argo CD Application.
@@ -60,6 +60,6 @@ The rule I took away: **no heavy, bursty GPU jobs on the only control plane.** T
 - `GET /health` is the readiness check.
 - `POST /v1/3d/generations` is the endpoint inference.club calls: an image in, a GLB (or a turntable preview) out.
 
-The Service carries `inference-club.com/type: mesh` and advertises one model id, `trellis-2`. Both the local-dev inference.club agent and the club.lan agent discover it from those labels, and I've verified `/v1/3d/generations` end to end through the club. On the LAN it's `trellis.lan` (Traefik, mkcert cert), with a Homepage tile labelled "TRELLIS.2 image-to-3D (a2 4090)".
+The Service carries `inference-club.com/type: mesh` and advertises one model id, `trellis-2`. Both the local-dev inference.club agent and the club.lan agent discover it from those labels, and I've verified `/v1/3d/generations` end to end through the club. The club is the only way in now. The old `trellis.lan` hostname and its Homepage tile were retired on 2026-12-05 along with the other per-service hostnames.
 
 Manifest: [`services/trellis2/trellis2.yaml`](https://github.com/briancaffey/home-lab/blob/main/services/trellis2/trellis2.yaml). Argo Application: `svc-trellis2` in [`clusters/home/argocd/apps/home-services.yaml`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/argocd/apps/home-services.yaml).

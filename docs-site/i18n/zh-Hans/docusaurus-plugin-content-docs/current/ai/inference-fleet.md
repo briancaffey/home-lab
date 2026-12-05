@@ -7,11 +7,11 @@ repo_path: services/
 
 # 推理服务舰队
 
-**这是什么：** 一个叫 `inference-club` 的命名空间，AI 模型们以 Kubernetes 服务的身份住在这里——多模态 LLM、语音转文字、文字转语音、图像生成、视频生成、图生 3D、语音增强、网页抓取，还有一排停放着的实验品。每个服务都是一个包着模型服务器的容器（大多数是 [vLLM](https://github.com/vllm-project/vllm)，也有一些是 NVIDIA NIM 或自定义服务器），并且每个都有一个稳定的 `https://<name>.lan` 地址，`/docs` 路径下还有 OpenAPI 页面。
+**这是什么：** 一个叫 `inference-club` 的命名空间，AI 模型们以 Kubernetes 服务的身份住在这里——多模态 LLM、语音转文字、文字转语音、图像生成、视频生成、图生 3D、语音增强、网页抓取，还有一排停放着的实验品。每个服务都是一个包着模型服务器的容器（大多数是 [vLLM](https://github.com/vllm-project/vllm)，也有一些是 NVIDIA NIM 或自定义服务器）。它们都在同一扇前门后面：**club.lan 上的 Inference Club**，凭一个 club token，就有一个 UI 和一套 OpenAI 风格的 API（`/v1/chat/completions`、`/v1/images/generations`、`/v1/audio/speech`、`/v1/catalog`……）。按模型 id 选服务。以前每个服务还各有一个 `https://<name>.lan` 主机名，我在 2026-12-05 把它们撤掉了：现在 Inference Club 就是推理的唯一入口。集群内的调用方用 Service DNS（`<svc>.inference-club.svc.cluster.local`），litellm.lan 上的 [LiteLLM](./litellm.md) 继续作为集群内的 LLM 网关和管理界面。
 
 **我为什么要跑它：** 因为"调用 API"和"拥有 API"是两种不同的爱好。在家里跑模型意味着实验不用按 token 付费、没有速率限制、数据不出家门——还逼着你真正搞懂 GPU、VRAM 和调度。这支舰队就是这个集群存在的*理由*；这个网站上的其他一切都只是配角。
 
-{/* screenshot: ai/inference-fleet-homepage-tiles.png — the Inference group on home.lan, compact indicator row */}
+{/* screenshot: ai/inference-fleet-club-catalog.png — the model catalog at club.lan, one card per service */}
 
 ## 阵容名单
 
@@ -50,13 +50,15 @@ flowchart LR
 
 ## 日常主力
 
+下面代码格式的名字都是 club.lan 上的模型 id。
+
 - **聊天、推理、视觉与智能体任务**来自 spark 的 LLM 槽位，几乎总是经由 [LiteLLM](./litellm.md)，而不是直接调用。从 2026 年 12 月起，这个槽位跑的是 FP8 版 Qwen4-35B-A3B，它同时也是 [Hermes](./hermes.md) 的本地大脑，[hn.fm](../media/hnfm.md) 写稿、筛选和看图也都用它
-- **转录**用 `asr.lan`——音频进、文字出，跑在 spark 的统一内存上
-- **配音**来自 `magpie.lan`——NVIDIA 的 Magpie TTS，各种项目背后的声音，它[住在 blade 上](#voices-live-on-blade)；从 2026 年 11 月起还有 `nano.lan`：[nano-edge-tts](./nano-edge-tts.md)，一个只支持英语、完全不需要 GPU 的 Kokoro 变体。它跑在 t430 这台 2012 年的 ThinkPad 上，速度约为实时的 7 倍，启动后大约 20 秒就绪
-- **抓取**用 `firecrawl.lan`——URL 进、干净的 markdown 出，喂给各路智能体
-- **图像与编辑**来自 [FLUX 3 Image Klein](./flux3-klein.md)：文生图、基于最多十张参考图的编辑、边界框布局。从 2026 年 12 月起，由 a1 那块 4090 上的 fp8 版本提供服务。spark 上的 bf16 版和 NVIDIA NIM 版都已停放，好给 LLM 腾地方，提示词扩写器也随之停了，所以眼下提示词按原样送进模型
-- **带字的图**来自 `qwen.lan`——[Qwen-Image 2.1](./qwen-image.md)，从 11 月起停放。它的权重在 12 月已从 spark 上删除，所以现在要把它请回来，除了腾出内存，还得重新下载
-- **3D 网格**来自 `trellis.lan`——[TRELLIS.2](./trellis2.md)：一张图进，大约一分钟后一个带贴图的 GLB 出。它在 2026 年 11 月从 spark 搬到了 a2 的 4090 上，独占那块卡，和跑在宿主机上的 LTX-2.5 视频服务器轮流使用。两者都按需启动，从 12 月起那块卡上不再调度别的东西
+- **转录**用 `nvidia/nemotron-3.5-asr-streaming-0.6b`——音频进、文字出，跑在 spark 的统一内存上
+- **配音**来自 `magpie-tts-multilingual`——NVIDIA 的 Magpie TTS，各种项目背后的声音，它[住在 blade 上](#voices-live-on-blade)；从 2026 年 11 月起还有 `nano-edge-tts`：[nano-edge-tts](./nano-edge-tts.md)，一个只支持英语、完全不需要 GPU 的 Kokoro 变体。它跑在 t430 这台 2012 年的 ThinkPad 上，速度约为实时的 7 倍，启动后大约 20 秒就绪
+- **抓取**用 `firecrawl`——URL 进、干净的 markdown 出，喂给各路智能体
+- **图像与编辑**来自 [FLUX 3 Image Klein](./flux3-klein.md)：文生图、基于最多十张参考图的编辑、边界框布局。从 2026 年 12 月起，由 a1 那块 4090 上的 fp8 版本提供服务。spark 上的 bf16 版和 NVIDIA NIM 版都已停放，好给 LLM 腾地方。提示词扩写器[现在在 Qwen4 上跑 BFL 的配方](./flux3-klein.md#the-upsampler-on-qwen4)，不额外占用显存
+- **带字的图**来自 [Qwen-Image 2.1](./qwen-image.md)，从 11 月起停放。它的权重在 12 月已从 spark 上删除，所以现在要把它请回来，除了腾出内存，还得重新下载
+- **3D 网格**来自 `trellis-2`——[TRELLIS.2](./trellis2.md)：一张图进，大约一分钟后一个带贴图的 GLB 出。它在 2026 年 11 月从 spark 搬到了 a2 的 4090 上，独占那块卡，和跑在宿主机上的 LTX-2.5 视频服务器轮流使用。两者都按需启动，从 12 月起那块卡上不再调度别的东西
 - **唤醒某个服务**当项目需要时：一句 `kubectl scale`，模型就醒了
 
 ## 声音住在 blade 上 {#voices-live-on-blade}
