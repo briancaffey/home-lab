@@ -8,9 +8,10 @@
 # pinned host memory) COUNTS against GPU_MEM_UTIL on spark's unified memory.
 # At 0.42 the engine refused to start (KV -23.9 GiB): weights 37.6 GiB +
 # n-gram ~20 + activations ~17 (16384-token batch, 4 max images profiled).
-# Now: batch 8192 (2 max images) and 0.62 (~75 GiB) leaves several GiB of KV,
-# and spark ~25 GB of headroom next to acestep and nemotron-asr
-# (flux3-klein-nim is parked to make room).
+# At 0.62 non-KV was still ~74 GiB (the 8192 batch barely mattered) and KV
+# only 1.5 GiB. Page cache from reading the 56 GB checkpoint also counts on
+# unified memory (the recipe's DGX Spark note; it uses 0.75). 0.70 (~85 GiB)
+# leaves ~11 GiB KV. flux3-klein-nim is parked to make room.
 # NVFP4 KV cache is not supported on SM121, so fp8 KV.
 #
 # Context: model is 1M native; we serve 256K (262144) for agents (Hermes).
@@ -50,7 +51,7 @@ spec:
             - name: MAX_MODEL_LEN
               value: "262144"
             - name: GPU_MEM_UTIL
-              value: "0.62"
+              value: "0.70"
           args:
             - |
               vllm serve --model Qwen/Qwen4-35B-A3B-FP8 \
