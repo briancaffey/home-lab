@@ -1,18 +1,25 @@
-# magpie-tts-multilingual (NVIDIA Riva NIM). NOT pinned to a node since
-# 2026-11-23 (a2 was needed back): it schedules onto any amd64 GPU node with a
-# free nvidia.com/gpu. Parked at 0 that day; scale to 1 to bring it back. The
-# notes below about a2 describe where it ran before.
+# magpie-tts-multilingual (NVIDIA Riva NIM). PINNED TO BLADE (RTX 5090
+# Laptop) since 2026-12-05: Brian wants a2/a1 free for LTX-2.5 and TRELLIS
+# runs, so it no longer floats to a2.
 # History: a1 (Phase 4, the first workload migrated from docker) until
-# flux3-klein-4090 filled a1's 4090; blade (RTX 5090 Laptop) from 2026-11-09
-# until blade was booted into Windows and went NotReady, which left hn.fm's
-# radio without its voice. a2 is always on; blade is a laptop and is not.
+# flux3-klein-4090 filled a1's 4090; blade from 2026-11-09; floating a2/blade
+# (a2 preferred) 2026-11-23 -> 2026-12-05; blade only since.
+# blade is a laptop and dual-boots: when it is in Windows, magpie is down
+# (hn.fm's radio loses its voice) - that is accepted.
 #
-# GPU: claims a2's GPU EXCLUSIVELY (nvidia.com/gpu: 1), ~14 GiB of the 24.
-# trellis2 claims the same card the same way, so only one of them runs:
-#   kubectl -n inference-club scale deploy trellis2 --replicas=0
-#   kubectl -n inference-club scale deploy magpie-tts --replicas=1
-# The host-run LTX-2.5 server (ltx25-server on a2) uses this card outside
-# k8s too; it does not fit beside Magpie's 14 GiB.
+# ENGINE CACHE (2026-12-05): the TRT engine build used to run on EVERY start
+# (~17 min, ~38 min cold). Now the `build-engines` init container builds once
+# with NIM_EXPORT_PATH, which makes the NIM tar the finished Triton repo into
+# /opt/nim/magpie-engines on blade and exit. It then stamps .complete with
+# <NIM version> <tags selector> <GPU name>. The main container runs with
+# NIM_DISABLE_MODEL_DOWNLOAD=true, so its workspace has no .rmir files and
+# the NIM only EXTRACTS the cached tarballs and starts Riva (no build).
+# A new image, profile or GPU changes the stamp and triggers one rebuild.
+# An interrupted build never writes .complete, so it is redone from scratch.
+# Force a rebuild: ssh blade 'sudo rm -rf /opt/nim/magpie-engines/*'
+#
+# GPU: claims blade's GPU EXCLUSIVELY (nvidia.com/gpu: 1), ~14 GiB of the 24;
+# studio-voice shares the card without a GPU request.
 #
 # The NGC key lives in Secret ngc-api-key, and nvcr.io pulls need the same key
 # as a registry credential (create once:
@@ -22,10 +29,10 @@
 #     --docker-server=nvcr.io --docker-username='$oauthtoken' \
 #     --docker-password=<NGC_API_KEY>  ).
 #
-# Replicas are NOT managed by Argo (ignoreDifferences on /spec/replicas) — park
+# Replicas are NOT managed by Argo (ignoreDifferences on /spec/replicas) - park
 # it with `kubectl -n inference-club scale deploy/magpie-tts --replicas=0`.
 # The in-cluster agent discovers the Service by labels and uses cluster DNS;
-# hostPort 9000/50051 also expose it on a2's LAN IP (192.168.5.96).
+# hostPort 9000/50051 also expose it on blade's LAN IP (192.168.6.3).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -45,10 +52,7 @@ spec:
       labels:
         app: magpie-tts
     spec:
-      # a2 preferred (its 4090 is free; a2 is always on), blade as fallback.
-      # The box fence is required: a1's 4090 is used by flux3-klein-4090 and
-      # a3's by dia-a3 WITHOUT either requesting nvidia.com/gpu, so the
-      # scheduler still counts those cards as free and would OOM them.
+      # Pinned to blade. The arch/GPU terms stay as a guard.
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -56,12 +60,7 @@ spec:
               - matchExpressions:
                   - { key: kubernetes.io/arch, operator: In, values: [amd64] }
                   - { key: nvidia.com/gpu.product, operator: Exists }
-                  - { key: inference-club.com/box, operator: In, values: [a2, blade] }
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
-                  - { key: inference-club.com/box, operator: In, values: [a2] }
+                  - { key: inference-club.com/box, operator: In, values: [blade] }
       runtimeClassName: nvidia
       imagePullSecrets:
         - name: ngc-registry
@@ -87,7 +86,7 @@ spec:
           # root:root 0755 and the non-root NIM crash-loops on the model
           # download with "I/O error Permission denied (os error 13)". Opened
           # up, never wiped: the downloaded model is worth keeping.
-          command: ["sh", "-c", "rm -rf /data/* /data/.[!.]* 2>/dev/null; mkdir -p /data && chmod 0777 /data; chmod -R a+rwX /cache"]
+          command: ["sh", "-c", "rm -rf /data/* /data/.[!.]* 2>/dev/null; mkdir -p /data && chmod 0777 /data; chmod -R a+rwX /cache; chmod 0777 /engines"]
           securityContext:
             runAsUser: 0
           volumeMounts:
@@ -95,6 +94,46 @@ spec:
               mountPath: /data
             - name: nim-cache
               mountPath: /cache
+            - name: engines
+              mountPath: /engines
+        # Build the TRT engines ONCE and keep them (see ENGINE CACHE above).
+        # A no-op (seconds) when /engines/.complete matches this image/profile/GPU.
+        - name: build-engines
+          image: nvcr.io/nim/nvidia/magpie-tts-multilingual:latest
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -eu
+              GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1 || true)
+              SIG="$(cat /opt/nim/VERSION) ${NIM_TAGS_SELECTOR} ${GPU:-unknown-gpu}"
+              if [ -f /engines/.complete ] && [ "$(cat /engines/.complete)" = "$SIG" ] \
+                 && ls /engines/*.tar.gz >/dev/null 2>&1; then
+                echo "engine cache hit: $SIG"; ls -lh /engines; exit 0
+              fi
+              echo "engine cache miss, building once: $SIG"
+              rm -rf /engines/* /engines/.complete /data/models
+              NIM_EXPORT_PATH=/engines /opt/nim/start_server.sh
+              ls /engines/*.tar.gz >/dev/null 2>&1 || { echo "export produced no tarballs"; exit 1; }
+              echo "$SIG" > /engines/.complete
+              echo "engines cached:"; ls -lh /engines
+          env:
+            - name: NGC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ngc-api-key
+                  key: api-key
+            - name: NIM_TAGS_SELECTOR
+              value: "name=magpie-tts-multilingual,batch_size=8"
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+          volumeMounts:
+            - name: nim-cache
+              mountPath: /opt/nim/.cache
+            - name: model-repo
+              mountPath: /data
+            - name: engines
+              mountPath: /engines
       containers:
         - name: magpie-tts
           # same image + tag the docker copy runs, sharing its /mnt/d/nim cache
@@ -111,6 +150,12 @@ spec:
               value: "50051"
             - name: NIM_TAGS_SELECTOR
               value: "name=magpie-tts-multilingual,batch_size=8"
+            # Serve from the cached engines: no download means no .rmir in the
+            # workspace, so the NIM extracts /engines/*.tar.gz instead of building.
+            - name: NIM_DISABLE_MODEL_DOWNLOAD
+              value: "true"
+            - name: NIM_EXPORT_PATH
+              value: /engines
           ports:
             - name: http
               containerPort: 9000
@@ -124,8 +169,8 @@ spec:
           volumeMounts:
             - name: nim-cache
               mountPath: /opt/nim/.cache
-            # riva-deploy regenerates the Triton repo + TRT engines into /data on
-            # EVERY start (~17 min; this NIM does not reuse a prebuilt repo). /data
+            # /data is the Triton repo the NIM extracts the cached engines into
+            # (it used to be rebuilt here every start; see ENGINE CACHE). /data
             # MUST live on the big /mnt/d disk, NOT the node root disk: a1's root
             # (/dev/sda2) runs ~94% full and the multi-GiB build on a root-backed
             # emptyDir evicted the pod for ephemeral-storage pressure. The dir is
@@ -133,11 +178,13 @@ spec:
             # build scratch (a persisted partial repo makes Triton fail to load).
             - name: model-repo
               mountPath: /data
+            - name: engines
+              mountPath: /engines
+              readOnly: true
           startupProbe:
-            # A cold start (rmir download + TRT engine build, e.g. after the
-            # nim cache is wiped) rebuilds engines into the ephemeral /data
-            # and needs well over the warm-cache few minutes — budget 40 min
-            # or the kubelet kills the pod mid-build and it loops forever.
+            # The engine build now happens in the build-engines init container
+            # (init time does not count here). A cached start is a tar extract
+            # plus model load; the old 40 min budget is kept as a safety margin.
             httpGet:
               path: /v1/health/ready
               port: http
@@ -165,7 +212,11 @@ spec:
       volumes:
         - name: nim-cache
           hostPath:
-            path: /opt/nim/.cache # a2's root disk (~500 GB free)
+            path: /opt/nim/.cache # blade's root disk (1.2 TB free)
+            type: DirectoryOrCreate
+        - name: engines
+          hostPath:
+            path: /opt/nim/magpie-engines # persistent engine cache on blade
             type: DirectoryOrCreate
         - name: model-repo
           hostPath:
