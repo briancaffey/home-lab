@@ -39,14 +39,29 @@ spec:
               bw config server "$BW_HOST"
               export BW_CLIENTID BW_CLIENTSECRET
               bw login --apikey
-              export BW_SESSION="$(bw unlock --passwordenv BW_PASSWORD --raw)"
+              # `export X="$(...)"` hides a failed unlock from set -e, and bw serve
+              # then answers every ESO request "locked" (400s). That happened
+              # 2026-12-05 after a reschedule, and all ExternalSecrets went stale.
+              # So check the session explicitly and fail the pod if it is empty.
+              BW_SESSION="$(bw unlock --passwordenv BW_PASSWORD --raw)" || true
+              if [ -z "$BW_SESSION" ]; then echo "bridge: bw unlock FAILED"; exit 1; fi
+              export BW_SESSION
               bw sync
               # Periodic re-sync so newly-added / rotated Vaultwarden items
               # appear without a restart. bw serve caches in memory, so we hit
               # its own POST /sync endpoint (with wget — the image has no `node` on
               # PATH, which silently broke this loop until 2026-09-23).
+              # The loop also self-heals a vault that relocks: if /status says
+              # "locked" it POSTs /unlock (password via a temp file, never logged).
               ( while true; do
                   sleep 300
+                  if wget -qO- http://localhost:8087/status 2>/dev/null | grep -q '"status":"locked"'; then
+                    echo "bridge: vault locked, unlocking"
+                    printf '{"password":"%s"}' "$BW_PASSWORD" > /tmp/unlock.json
+                    wget -q -O /dev/null --header 'Content-Type: application/json' \
+                      --post-file /tmp/unlock.json http://localhost:8087/unlock 2>/dev/null || true
+                    rm -f /tmp/unlock.json
+                  fi
                   wget -q --post-data='' -O /dev/null http://localhost:8087/sync 2>/dev/null || true
                 done ) &
               echo "bridge: serving on :8087"
