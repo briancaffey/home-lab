@@ -20,6 +20,13 @@ generatePostgresqlPasswordSecret: false
 # --- Metadata store: our own Postgres, not the bundled subchart ------------
 postgresql:
   enabled: false
+  # Image for the chart's check-db-ready init container (chart default is
+  # postgres 14.6, years of CVEs). Same image as our dagster-postgres;
+  # Renovate tracks it via the helm-values manager.
+  image:
+    repository: library/postgres
+    tag: 16-alpine
+    pullPolicy: IfNotPresent
   postgresqlHost: dagster-postgres
   postgresqlUsername: dagster
   postgresqlDatabase: dagster

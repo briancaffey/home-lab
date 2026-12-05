@@ -41,7 +41,8 @@ spec:
         fsGroup: 100
       containers:
         - name: jupyter
-          image: quay.io/jupyter/pytorch-notebook:cuda12-latest
+          # floating tag pinned by digest so Renovate proposes each new build
+          image: quay.io/jupyter/pytorch-notebook:cuda12-latest@sha256:bc7397a765fc61b9806a5b01fe3a05ddba4f4949b23b18156091df557af9060e
           ports:
             - name: http
               containerPort: 8888
