@@ -1,0 +1,32 @@
+# OpenShell provider profile: the in-cluster LiteLLM gateway (the agents' LLM
+# front door). Import once per gateway:
+#   openshell provider profile import -f litellm-homelab.yaml --global
+# Then create a provider from it (scripts/providers.sh does both).
+#
+# What it buys: the sandbox never holds the LiteLLM key. Inside the sandbox,
+# LITELLM_API_KEY is an opaque placeholder; the supervisor swaps in the real
+# key only on requests from the binaries below to this exact host and port,
+# in the Authorization header. Any other destination gets no key.
+id: litellm-homelab
+display_name: LiteLLM (home cluster)
+description: In-cluster LiteLLM gateway, OpenAI-compatible
+category: inference
+inference_capable: true
+credentials:
+  - name: api_key
+    description: LiteLLM virtual key for the Hermes agent
+    env_vars: [LITELLM_API_KEY]
+    required: true
+    auth_style: bearer
+    header_name: authorization
+discovery:
+  credentials: [api_key]
+endpoints:
+  - host: litellm.observability.svc.cluster.local
+    port: 4000
+    protocol: rest
+    access: read-write
+    enforcement: enforce
+binaries:
+  - /opt/hermes/**
+  - /usr/bin/curl

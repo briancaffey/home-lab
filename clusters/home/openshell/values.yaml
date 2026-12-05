@@ -37,3 +37,11 @@ server:
       # Needed to pin a sandbox to a node (node_selector) — local-path PVCs
       # are node-bound. External volumes still need operator approval labels.
       allowDriverConfig: true
+
+# Sandbox service URLs: lets `openshell service expose <sandbox> <port>` publish
+# an HTTP service that listens on loopback inside a sandbox (the Hermes API).
+# The gateway routes by Host header: <workspace>--<sandbox>--<service>.<domain>.
+# Off by default on Kubernetes; hermes-sandbox.lan (helpers/) fronts it.
+gatewayConfig:
+  openshell.gateway:
+    enable_gateway_service_routing: true
