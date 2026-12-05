@@ -26,7 +26,7 @@ spec:
         kubernetes.io/arch: amd64
       containers:
         - name: bw
-          image: ghcr.io/charlesthomas/bitwarden-cli:2026.3.0
+          image: ghcr.io/charlesthomas/bitwarden-cli:2026.11.1
           env:
             - { name: NODE_EXTRA_CA_CERTS, value: /ca/rootCA.pem }
           envFrom:
