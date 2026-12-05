@@ -72,3 +72,18 @@ nodes uses LAN IPs (`~/.ssh/config`), so SSH working ≠ tailnet reachable.
   setup. tightvnc is also still installed on a2 (unused) alongside TigerVNC.
 - Mirroring a *running* login session (vs the virtual desktop) only works for
   X11 sessions, so only a2 (logged-in X11) is a candidate — not done by default.
+
+## Console mirrors (x11vnc) — localhost only
+
+a3 and spark also mirror the **physical console** (login screen + desktop)
+with x11vnc on port 5900 (wrappers `/usr/local/bin/x11vnc-console` on a3,
+`/usr/local/bin/x11vnc-seat0` on spark). Since 2026-12-05 they listen on
+localhost only (`scripts/node-vnc-localhost.sh`, home-lab#161); reach them
+through an SSH tunnel:
+
+```bash
+ssh -N -L 5900:localhost:5900 a3     # then open vnc://localhost:5900
+```
+
+The same script sets `localhost=yes` in `~/.vnc/config`, so a TigerVNC
+desktop started later is tunnel-only too.
