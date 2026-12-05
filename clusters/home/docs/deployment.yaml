@@ -20,7 +20,7 @@ spec:
                                     # harbor.lan image pulls (ImagePullBackOff)
       containers:
         - name: docs
-          image: harbor.lan/apps/home-lab-docs:32716f25a94e
+          image: harbor.lan/apps/home-lab-docs:576d42e438fc
           ports:
             - { name: http, containerPort: 80 }
           readinessProbe:
