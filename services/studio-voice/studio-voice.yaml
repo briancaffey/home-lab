@@ -1,4 +1,4 @@
-# NOT pinned to a node since 2026-11-23 (a2 was needed back): any amd64 GPU node.
+# PINNED TO BLADE since 2026-12-05 (with magpie-tts): a2/a1 stay free for LTX-2.5 and TRELLIS.
 # It makes no nvidia.com/gpu claim, so the scheduler does not see VRAM: check the
 # card it lands on has room. Parked at 0 that day; scale to 1 to bring it back.
 #
@@ -42,7 +42,8 @@ spec:
       labels:
         app: studio-voice
     spec:
-      # a2 preferred (its 4090 is free; a2 is always on), blade as fallback.
+      # Pinned to blade (shares the 5090 Laptop with magpie-tts); the arch/GPU
+      # terms stay as a guard.
       # The box fence is required: a1's 4090 is used by flux3-klein-4090 and
       # a3's by dia-a3 WITHOUT either requesting nvidia.com/gpu, so the
       # scheduler still counts those cards as free and would OOM them.
@@ -53,12 +54,7 @@ spec:
               - matchExpressions:
                   - { key: kubernetes.io/arch, operator: In, values: [amd64] }
                   - { key: nvidia.com/gpu.product, operator: Exists }
-                  - { key: inference-club.com/box, operator: In, values: [a2, blade] }
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
-                  - { key: inference-club.com/box, operator: In, values: [a2] }
+                  - { key: inference-club.com/box, operator: In, values: [blade] }
       runtimeClassName: nvidia
       imagePullSecrets:
         - name: ngc-registry
