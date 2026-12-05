@@ -1,0 +1,16 @@
+# name	ssh	profile	role	expect
+# profile picks the checklist in checklists/<profile>.md and the thresholds in
+# scripts/evaluate.py. `expect` = comma-separated facts the evaluator relies on:
+#   gpu        an NVIDIA GPU must answer nvidia-smi
+#   wifi-ok    WiFi is the accepted uplink (laptops); otherwise WiFi is a finding
+#   dual-boot  being offline is normal (boots into Windows for gaming)
+#   public     has a public IP: firewall + fail2ban are mandatory
+a1	a1	gpu-workstation	agent	gpu
+a2	a2	gpu-workstation	agent	gpu,dual-boot
+a3	a3	gpu-workstation	control-plane	gpu
+spark	spark	dgx-spark	agent	gpu
+blade	blade	laptop	agent	gpu,wifi-ok
+x1	x1	laptop	agent	wifi-ok
+t430	t430	laptop	agent	
+vps	inference-club	cloud-vps	inference.club	public
+m1	local	mac	workstation	
