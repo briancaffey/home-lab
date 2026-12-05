@@ -1,15 +1,14 @@
 # Headlamp — Kubernetes dashboard at https://headlamp.lan/, no login.
-# UNSAFE no-auth (home LAN only): every visitor authenticates as the pod's
-# service account, which is bound cluster-admin. See PRD/notes before exposing
-# beyond the LAN.
+# No-auth: every visitor authenticates as the pod's service account, which is
+# READ-ONLY (rbac.yaml: headlamp-readonly, no Secrets). Observability only.
 config:
   inCluster: true
   # Authenticate every user as the pod SA (no login screen). LAN-only.
   unsafeUseServiceAccountToken: true
 
 clusterRoleBinding:
-  # Full read/write. Set to `view` for read-only.
-  clusterRoleName: cluster-admin
+  # The chart's binding is off; rbac.yaml binds the read-only role instead.
+  create: false
 
 service:
   type: ClusterIP
