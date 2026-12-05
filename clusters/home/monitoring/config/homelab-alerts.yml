@@ -3,16 +3,35 @@
 groups:
   - name: homelab
     rules:
+      # Hosts that are OFTEN offline on purpose: a2 (dual-boots into Windows for
+      # gaming), spark (192.168.6.19, often off), blade (192.168.6.3, a laptop
+      # that dual-boots). Their downtime is routine, so it no longer pages
+      # right away; it pages after a day. Every OTHER node pages after 5 min,
+      # so an outage like 2026-12-01..05 (a1 + t430 cut off for 4.5 days by a
+      # hung switch path) stands out instead of being buried.
       - alert: NodeDown
-        expr: up{job="node"} == 0
+        expr: up{job="node", instance!~"(192\\.168\\.5\\.96|192\\.168\\.6\\.19|192\\.168\\.6\\.3):.*"} == 0
         for: 5m
         labels: { severity: critical }
         annotations:
-          summary: "Node {{ $labels.instance }} is down"
-          description: "node-exporter unreachable for 5m — node offline, crashed, or off the network."
+          summary: "Node {{ $labels.instance }} is down (not an expected outage)"
+          description: "node-exporter unreachable for 5m on a node that should always be up: offline, crashed, or off the network (check its switch/router path)."
+      - alert: ExpectedHostOfflineLong
+        expr: up{job="node", instance=~"(192\\.168\\.5\\.96|192\\.168\\.6\\.19|192\\.168\\.6\\.3):.*"} == 0
+        for: 24h
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }} has been offline for over a day"
+          description: "a2 / spark / blade are often down on purpose, but not for this long. Still in Windows, powered off, or lost?"
       - alert: TargetDown
-        # job="vllm" excluded: parked inference services are normal ops
-        expr: up{job!="vllm"} == 0
+        # job="vllm" excluded: parked inference services are normal ops.
+        # job="node" excluded: NodeDown / ExpectedHostOfflineLong cover it.
+        # Targets on a host whose node-exporter is down are suppressed too
+        # (one alert per dead host, not one per exporter on it).
+        expr: |
+          label_replace(up{job!~"vllm|node"}, "host", "$1", "instance", "([^:]+):.*") == 0
+          unless on(host)
+          label_replace(up{job="node"} == 0, "host", "$1", "instance", "([^:]+):.*")
         for: 15m
         labels: { severity: warning }
         annotations:

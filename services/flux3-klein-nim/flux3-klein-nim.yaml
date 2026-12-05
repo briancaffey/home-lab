@@ -31,7 +31,11 @@ metadata:
   labels:
     app: flux3-klein-nim
 spec:
-  replicas: 1
+  # PARKED 2026-12-05 to make room on spark for Qwen4-35B-A3B in the
+  # spark-llm slot (~71 GB). FLUX 3 Klein is still served from a1's 4090
+  # (flux-3-image-klein-fp8). Replicas are ignored by Argo, so start it
+  # with: kubectl -n inference-club scale deploy flux3-klein-nim --replicas=1
+  replicas: 0
   strategy:
     type: Recreate
   selector:
