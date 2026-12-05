@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: spark-llm
+  annotations:
+    inference-club.com/models: |
+      - id: qwen4-35b-a3b
+        hf: Qwen/Qwen4-35B-A3B-FP8
+        name: Qwen4 35B-A3B (FP8)
+        input_modalities: [text, image, video]
+        output_modalities: [text]
+        features: [reasoning, tools]
+        context_length: 262144
+        quantization: fp8

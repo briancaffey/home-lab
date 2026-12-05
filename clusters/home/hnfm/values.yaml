@@ -20,14 +20,14 @@ nodeSelector:
   kubernetes.io/arch: amd64
   inference-club.com/box: a2
 
-# LLM goes through LiteLLM in-cluster as route `inkling-2-mini`: Inkling 2
-# Mini on vLLM on the spark box (replaced `nemotron-lightning`, the chart
-# default, on 2026-12-02). Inkling reads images, so vision uses it too.
+# LLM goes through LiteLLM in-cluster as route `qwen4-35b-a3b`: Qwen4
+# 35B-A3B on vLLM on the spark box (replaced `qwen4-35b-a3b` on
+# 2026-12-05). Qwen4 reads images, so vision uses it too.
 inference:
   llm:
-    model: inkling-2-mini
-    triageModel: inkling-2-mini
-    visionModel: inkling-2-mini
+    model: qwen4-35b-a3b
+    triageModel: qwen4-35b-a3b
+    visionModel: qwen4-35b-a3b
 
 # To bypass the gateway during an outage the model must switch to the id the
 # server itself reports:

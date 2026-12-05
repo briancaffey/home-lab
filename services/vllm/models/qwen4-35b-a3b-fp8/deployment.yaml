@@ -1,0 +1,71 @@
+# Qwen4-35B-A3B: hybrid MoE (Gated DeltaNet + sparse attention), 35B total and
+# 3B active, plus a 20B n-gram embedding table and an MTP head. Text, image and
+# video in; text out.
+#
+# Recipe: recipes.vllm.ai DGX Spark (GB10) config, using the official FP8
+# checkpoint (~40 GB on the GPU) on the vendor's `qwen4` image (arm64 + amd64).
+# The n-gram table (~20 GB) lives in host RAM *outside* GPU_MEM_UTIL, so the
+# real footprint is about GPU_MEM_UTIL x 121 GB + 20 GB. 0.42 leaves spark
+# ~20 GB of headroom next to flux3-klein-nim, acestep and nemotron-asr.
+# NVFP4 KV cache is not supported on SM121, so fp8 KV.
+#
+# Context: model is 1M native; we serve 256K (262144) for agents (Hermes).
+# Only 10 of 40 layers are full attention (2 KV heads), so KV is small,
+# about 10 KB/token in fp8.
+#
+# Images: the processor accepts up to 16.7 MP (16384 tokens at 32x32 px per
+# token). Inkling taught us that an image larger than the scheduler/encoder
+# budget hangs unscheduled or 400s. So we (a) cap images at 4 MP
+# (~4096 tokens) via mm-processor-kwargs and (b) still size
+# --max-num-batched-tokens/--encoder-cache-size for a worst-case 16384-token
+# image, plus 8 images / 1 video per request.
+#
+# Weights are pre-downloaded on the spark host (~/.cache/huggingface);
+# HF_HUB_OFFLINE=1 keeps startup off spark's WiFi. First start after download
+# can exceed vLLM's 600 s ready timeout (recipe known issue), hence 1800.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-llm
+spec:
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: docker.io/vllm/vllm-openai:qwen4
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: HF_HUB_OFFLINE
+              value: "1"
+            - name: VLLM_USE_RUST_FRONTEND
+              value: "1"
+            - name: VLLM_ENGINE_READY_TIMEOUT_S
+              value: "1800"
+            - name: MAX_NUM_SEQS
+              value: "4"
+            - name: MAX_MODEL_LEN
+              value: "262144"
+            - name: GPU_MEM_UTIL
+              value: "0.42"
+          args:
+            - |
+              vllm serve --model Qwen/Qwen4-35B-A3B-FP8 \
+                --served-model-name qwen4-35b-a3b Qwen/Qwen4-35B-A3B-FP8 \
+                --trust-remote-code \
+                --tensor-parallel-size 1 \
+                --port 8000 --host 0.0.0.0 \
+                --max-model-len "$MAX_MODEL_LEN" \
+                --max-num-seqs "$MAX_NUM_SEQS" \
+                --gpu-memory-utilization "$GPU_MEM_UTIL" \
+                --kv-cache-dtype fp8 \
+                --attention-config.indexer_kv_dtype fp8 \
+                --enable-prefix-caching \
+                --disable-flashinfer-autotune \
+                --max-num-batched-tokens 16384 \
+                --encoder-cache-size 32768 \
+                --limit-mm-per-prompt '{"image":8,"video":1}' \
+                --mm-processor-kwargs '{"size":{"longest_edge":4194304,"shortest_edge":65536}}' \
+                --speculative-config '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}' \
+                --reasoning-parser qwen4 \
+                --enable-auto-tool-choice \
+                --tool-call-parser qwen4
