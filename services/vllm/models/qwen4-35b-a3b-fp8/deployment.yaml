@@ -4,9 +4,13 @@
 #
 # Recipe: recipes.vllm.ai DGX Spark (GB10) config, using the official FP8
 # checkpoint (~40 GB on the GPU) on the vendor's `qwen4` image (arm64 + amd64).
-# The n-gram table (~20 GB) lives in host RAM *outside* GPU_MEM_UTIL, so the
-# real footprint is about GPU_MEM_UTIL x 121 GB + 20 GB. 0.42 leaves spark
-# ~20 GB of headroom next to flux3-klein-nim, acestep and nemotron-asr.
+# Memory, measured on the first boot (2026-12-05): the n-gram table (~20 GB,
+# pinned host memory) COUNTS against GPU_MEM_UTIL on spark's unified memory.
+# At 0.42 the engine refused to start (KV -23.9 GiB): weights 37.6 GiB +
+# n-gram ~20 + activations ~17 (16384-token batch, 4 max images profiled).
+# Now: batch 8192 (2 max images) and 0.62 (~75 GiB) leaves several GiB of KV,
+# and spark ~25 GB of headroom next to acestep and nemotron-asr
+# (flux3-klein-nim is parked to make room).
 # NVFP4 KV cache is not supported on SM121, so fp8 KV.
 #
 # Context: model is 1M native; we serve 256K (262144) for agents (Hermes).
@@ -15,10 +19,10 @@
 #
 # Images: the processor accepts up to 16.7 MP (16384 tokens at 32x32 px per
 # token). Inkling taught us that an image larger than the scheduler/encoder
-# budget hangs unscheduled or 400s. So we (a) cap images at 4 MP
-# (~4096 tokens) via mm-processor-kwargs and (b) still size
-# --max-num-batched-tokens/--encoder-cache-size for a worst-case 16384-token
-# image, plus 8 images / 1 video per request.
+# budget hangs unscheduled or 400s. So images are capped at 4 MP (~4096
+# tokens) via mm-processor-kwargs (confirmed: vLLM profiles a max image at
+# 4096 tokens), and the 8192-token batch / 16384-token encoder cache always
+# fit one, plus 8 images / 1 video per request.
 #
 # Weights are pre-downloaded on the spark host (~/.cache/huggingface);
 # HF_HUB_OFFLINE=1 keeps startup off spark's WiFi. First start after download
@@ -46,7 +50,7 @@ spec:
             - name: MAX_MODEL_LEN
               value: "262144"
             - name: GPU_MEM_UTIL
-              value: "0.42"
+              value: "0.62"
           args:
             - |
               vllm serve --model Qwen/Qwen4-35B-A3B-FP8 \
@@ -61,8 +65,8 @@ spec:
                 --attention-config.indexer_kv_dtype fp8 \
                 --enable-prefix-caching \
                 --disable-flashinfer-autotune \
-                --max-num-batched-tokens 16384 \
-                --encoder-cache-size 32768 \
+                --max-num-batched-tokens 8192 \
+                --encoder-cache-size 16384 \
                 --limit-mm-per-prompt '{"image":8,"video":1}' \
                 --mm-processor-kwargs '{"size":{"longest_edge":4194304,"shortest_edge":65536}}' \
                 --speculative-config '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}' \
