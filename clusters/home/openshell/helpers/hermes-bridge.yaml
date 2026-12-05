@@ -70,7 +70,7 @@ spec:
         inference-club.com/box: a3
       containers:
         - name: nginx
-          image: nginxinc/nginx-unprivileged:1.29-alpine
+          image: nginxinc/nginx-unprivileged:1.31-alpine
           ports:
             - { name: http, containerPort: 8642 }
             - { name: dash, containerPort: 9119 }
