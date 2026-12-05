@@ -85,7 +85,14 @@ network_policies:
       - { host: "**.githubusercontent.com", port: 443 }
       - { host: pypi.org, port: 443 }
       - { host: files.pythonhosted.org, port: 443 }
-      - { host: registry.npmjs.org, port: 443 }
+      # npm asks for scoped packages as /@scope%2Fname; OpenShell rejects an
+      # encoded slash unless the endpoint opts in.
+      - host: registry.npmjs.org
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+        allow_encoded_slash: true
       - { host: nodejs.org, port: 443 }
       - { host: huggingface.co, port: 443 }
       - { host: "**.huggingface.co", port: 443 }
@@ -95,6 +102,13 @@ network_policies:
       - { host: storage.googleapis.com, port: 443 }
       - { host: googlechromelabs.github.io, port: 443 }
       - { host: hermes-agent.nousresearch.com, port: 443 }
+      # Asset CDNs that HyperFrames compositions load at render time (GSAP,
+      # fonts). Found from the denial log on the first render.
+      - { host: cdn.jsdelivr.net, port: 443 }
+      - { host: unpkg.com, port: 443 }
+      - { host: cdnjs.cloudflare.com, port: 443 }
+      - { host: fonts.googleapis.com, port: 443 }
+      - { host: fonts.gstatic.com, port: 443 }
     binaries:
       - { path: "/**" }
 

@@ -16,7 +16,8 @@
 #      Secret (synced from Vaultwarden by External Secrets) and handed to
 #      OpenShell, which injects it on the wire. It never enters the sandbox.
 #   4. The sandbox itself, with hermes/policy.yaml and hermes/boot.sh.
-#   5. Two sandbox services (api, dash) that the hermes-bridge fronts.
+#   5. Skills from hermes/skills/ (how the sandbox works, for the agent).
+#   6. Two sandbox services (api, dash) that the hermes-bridge fronts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KUBECTL=${KUBECTL:-kubectl}
@@ -71,7 +72,10 @@ if ! openshell sandbox list 2>/dev/null | grep -q "^$NAME "; then
     -- sh -c "echo $BOOT_B64 | base64 -d > /tmp/boot.sh && exec sh /tmp/boot.sh"
 fi
 
-# 5. services the bridge fronts
+# 5. skills kept in this repo (the sandbox-orientation skill)
+openshell sandbox upload "$NAME" hermes/skills /sandbox/.hermes >/dev/null
+
+# 6. services the bridge fronts
 openshell service list 2>/dev/null | grep -q "^$NAME  *api " || openshell service expose "$NAME" 8642 api --authorization-mode bearer-passthrough
 openshell service list 2>/dev/null | grep -q "^$NAME  *dash " || openshell service expose "$NAME" 9119 dash --authorization-mode bearer-passthrough
 openshell sandbox list

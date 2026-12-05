@@ -2,10 +2,15 @@
 # Main process of the sandboxed Hermes (runs INSIDE the OpenShell sandbox as
 # the unprivileged sandbox user; everything it writes lives on the workspace
 # PVC at /sandbox). Idempotent: seeds config and tools on first boot only,
-# then hands over to the Hermes gateway (OpenAI-compatible API on
-# 127.0.0.1:8642 — OpenShell's service routing fronts it).
+# then supervises the Hermes gateway (OpenAI-compatible API on 127.0.0.1:8642)
+# and dashboard (:9119); OpenShell's service routing fronts both.
 set -eu
-H=/sandbox/.hermes
+# The image's defaults point Hermes at /opt/data (read-only here); everything
+# Hermes owns lives on the workspace volume instead.
+export HOME=/sandbox
+export HERMES_HOME=/sandbox/.hermes
+export HERMES_WRITE_SAFE_ROOT=/sandbox
+H=$HERMES_HOME
 mkdir -p "$H" "$H/logs" /sandbox/.local/bin /sandbox/.kube /sandbox/work /sandbox/outbox
 
 if [ ! -f "$H/config.yaml" ]; then
@@ -39,6 +44,12 @@ terminal:
   cwd: /sandbox/work
 web:
   backend: firecrawl
+security:
+  # OpenShell answers DNS for hosts outside the policy with placeholder
+  # addresses in 198.18.0.0/15. Declaring that range stops Hermes's own
+  # private-address guard from refusing ordinary public URLs before they are
+  # handed to Firecrawl. Real private ranges stay blocked.
+  fake_ip_ranges: ["198.18.0.0/15"]
 CFG
 fi
 
@@ -66,14 +77,26 @@ KUBE
 
 cd /sandbox/work
 
-# Dashboard (web UI, also what the Hermes iOS app talks to) on loopback:9119,
-# restarted if it exits. Basic auth is forced by the env the sandbox was
-# created with, because OpenShell publishes this port beyond the sandbox.
-(
+# Supervise both Hermes processes: each is restarted 5 s after it exits, so a
+# crash, a `pkill`, or Hermes asking for a restart (e.g. after it installs an
+# optional dependency) heals on its own. This script is the sandbox's main
+# process and never exits; `openshell sandbox delete` stops everything.
+run_forever() {
+  name=$1; shift
   while true; do
-    hermes dashboard --host 127.0.0.1 --port 9119 --no-open >> /sandbox/.hermes/logs/dashboard.out 2>&1 || true
+    "$@" >> "$H/logs/$name.out" 2>&1 || true
+    echo "$(date -u +%FT%TZ) $name exited; restarting in 5s" >> "$H/logs/boot.log"
     sleep 5
   done
-) &
+}
 
-exec hermes gateway run
+# Dashboard (web UI, also what the Hermes iOS app talks to) on :9119. It binds
+# 0.0.0.0 on purpose: Hermes only enforces its login on a non-loopback bind,
+# and OpenShell publishes this port beyond the sandbox. Nothing else can reach
+# it: the sandbox pod's NetworkPolicy admits only its supervisor.
+run_forever dashboard hermes dashboard --host 0.0.0.0 --port 9119 --no-open &
+
+# Gateway: OpenAI-compatible API on 127.0.0.1:8642, cron, messaging.
+run_forever gateway hermes gateway run &
+
+wait
