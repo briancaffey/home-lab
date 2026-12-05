@@ -1,23 +1,26 @@
 ---
-title: The Six Machines
-description: The six nodes that make up the cluster — three RTX 4090 towers, two repurposed ThinkPads, and an arm64 DGX Spark.
+title: The Seven Machines
+description: The seven nodes that make up the cluster — three RTX 4090 towers, an RTX 5090 gaming laptop, two repurposed ThinkPads, and an arm64 DGX Spark.
 tags: [hardware, nodes, k3s]
 ---
 
-# The Six Machines
+# The Seven Machines
 
 The cluster grew around GPUs first. The main goal was to run AI inference at home, so the machines were chosen for that, and the other services — media, photos, documents, Git — were added later because the hardware was already running.
 
-It is six different computers, all on home WiFi, running k3s. They are not identical, and several design decisions in this lab exist to work around the specific limits of a specific machine.
+It is seven different computers on one home network, mostly on WiFi, running k3s. They are not identical, and several design decisions in this lab exist to work around the specific limits of a specific machine.
 
 | node | role | CPU arch | GPU | notes |
 |------|------|----------|-----|-------|
 | **a3** | control plane + worker | amd64 | RTX 4090 | i9-14900K; runs the single k3s server |
 | **a2** | worker | amd64 | RTX 4090 | the busiest node; most disk |
-| **a1** | worker | amd64 | RTX 4090 | speech models; most spare GPU; now on the .4.x subnet |
+| **a1** | worker | amd64 | RTX 4090 | image generation (FLUX 3 Klein); wired, on the .4.x subnet |
+| **blade** | worker | amd64 | RTX 5090 Laptop (24 GB) | gaming laptop; speech models; dual-boots |
 | **x1** | worker | amd64 | none | CPU-only laptop |
-| **t430** | worker | amd64 | none | CPU-only ThinkPad; its own subnet; runs the CPU-only TTS |
-| **spark** | worker | arm64 | GB10 (128 GB unified) | arm64; often offline |
+| **t430** | worker | amd64 | none | CPU-only ThinkPad; wired, on the .4.x subnet; runs the CPU-only TTS |
+| **spark** | worker | arm64 | GB10 (128 GB unified) | arm64; the local LLM; often offline |
+
+a2, blade and spark come and go on purpose: a2 and blade dual-boot into Windows, and spark is sometimes powered off. The other four are expected to be up all the time, and since December 2026 [the alerts](/observability/alerting) treat the two groups differently.
 
 ```mermaid
 flowchart LR
@@ -26,15 +29,16 @@ flowchart LR
     a2["a2 · .96<br/>RTX 4090"]
     x1["x1 · .174<br/>ThinkPad"]
   end
-  subgraph lan4["192.168.4.x"]
+  subgraph lan4["192.168.4.x — wired"]
     a1["a1 · .25<br/>RTX 4090"]
-    t430["t430 · .33<br/>ThinkPad, CPU"]
+    t430["t430 · .35<br/>ThinkPad, CPU"]
   end
   subgraph lan6["192.168.6.x — other subnet"]
     spark["spark · .19<br/>DGX Spark"]
+    blade["blade · .3<br/>RTX 5090 Laptop"]
   end
   lan <--> router(("eero mesh"))
-  lan4 <--> router
+  lan4 <--> netgear["Netgear router<br/>+ TP-Link switch"] <--> router
   lan6 <--> router
 ```
 
@@ -66,13 +70,19 @@ a2 is also my gaming PC. It dual-boots Windows, so it shows up as `NotReady` oft
 After a routine update and reboot, a2 deadlocked against itself. Pi-hole's pod binds `hostPort: 53`, which means the node's own DNS lookups get DNAT'd into the Pi-hole pod. That pod had no image to run. Meanwhile the kubelet's image garbage collector had cleared the image cache, because the root disk was at 85% and that is exactly the kubelet's default high threshold. It removed everything, including the `pause` image every pod sandbox needs. Harbor runs on a2 too, so a2 had to pull Harbor's images through Harbor, which wasn't running, and every pull needed DNS, which was a pod with no image. Each piece was waiting on another. I broke the loop by hand: I scaled Pi-hole to 0 so a2's DNS fell through to something that answered, pulled the missing images straight into containerd with `k3s ctr`, and brought Pi-hole back once Harbor was up. It's the [July Pi-hole deadlock](/blog/2026/07/07/the-pihole-deadlock) again in a new form, and the lesson is the same: **a node should never depend on a pod it hosts in order to start that pod.** Three follow-ups: CoreDNS answering `*.lan` itself, a2's resolver pointed at the router, and enough free disk on a2 that image GC never kicks in during a boot.
 :::
 
-## a1 — speech models
+## a1 — image generation
 
-The third RTX 4090 machine. It hosts the speech stack: text-to-speech and speech-enhancement model servers that load and unload as needed. Because it runs fewer standing services than a2 or a3, it has the most spare GPU capacity when something new needs one. It has since moved to the 192.168.4.x subnet alongside t430, and it was the control group in the a3 story above: same hardware class, HWE kernel, weeks of uptime, zero lockups.
+The third RTX 4090 machine. It used to host the speech stack, but in November 2026 its card went to [FLUX 3 Image Klein](/ai/flux3-klein) in fp8 (`flux3-klein-4090`), and the speech models moved to [blade](#blade--the-gaming-laptop). Since December 2026 a1 is where FLUX 3 Klein is actually served from. It runs fewer standing services than a2 or a3. It has an ethernet cable now and sits on the wired 192.168.4.x subnet alongside t430. It was also the control group in the a3 story above: same hardware class, HWE kernel, weeks of uptime, zero lockups.
 
 :::warning[🔥 War story]
 For about nineteen days a1's RTX 4090 did nothing, and nothing told me. a1 gets its NVIDIA driver from Ubuntu's prebuilt `linux-modules-nvidia-595-open-*` packages, a kernel module built for one exact kernel, rather than DKMS compiling it on the box. The meta package that's supposed to track the newest kernel got stuck on an old one, while newer kernels kept installing and becoming the default. So a1 booted a kernel without `nvidia.ko`. The node was `Ready`, the pods that didn't need a GPU ran fine, and the GPU workloads went quiet. That looks the same as being parked, and "parked is not down" is a rule I built into [alerting](/observability/alerting) on purpose. Installing the module meta package for the running kernel brought the card back. a2 and a3 use `nvidia-dkms`, which rebuilds the module on every kernel install, so they don't have this failure mode. The lesson: with prebuilt kernel modules, **the driver and the kernel are two packages that have to move together**, and I need a check for "this GPU node has no GPU," not only for "this pod is down."
 :::
+
+## blade — the gaming laptop
+
+A Razer Blade 16 with an RTX 5090 Laptop GPU (24 GB, Blackwell). It joined the cluster on 2026-11-08 as an agent. It's a WiFi laptop on the 192.168.6.x subnet next to spark, and it dual-boots Windows for games, so like a2 it is sometimes simply not there. That's acceptable for what it runs: the NVIDIA speech NIMs, [Magpie TTS](/ai/inference-fleet#voices-live-on-blade) and Studio Voice. Since December 2026 both are pinned to blade, which keeps a2's 4090 free for the LTX-2.5 video server and [TRELLIS.2](/ai/trellis2). If blade is booted into Windows, the lab's GPU voices are offline, and I accept that.
+
+Its NVIDIA driver comes from Ubuntu's prebuilt `linux-modules-nvidia-580-open-<kernel>` packages, which is the same setup that cost a1 nineteen days (story below). blade had its own small version on the day it joined: it had booted a newer kernel with no matching module, and the GPU wasn't there. So after any kernel change on blade, the first thing I run is `nvidia-smi`. Since December, unattended upgrades can't change the kernel or the driver at all (see [Holding the kernel and the driver together](#holding-the-kernel-and-the-driver-together)).
 
 ## x1 — the laptop node
 
@@ -80,7 +90,7 @@ A ThinkPad X1 Carbon, CPU-only, added to the cluster to host [Hermes](/ai/hermes
 
 ## t430 — the second laptop node
 
-An old ThinkPad T430: four cores, 8 GB of RAM, a ~108 GB SATA SSD, and no GPU. It's the weakest machine in the fleet by a wide margin, which is exactly the point — it's here to soak up small CPU-only services and free the 4090 machines to do GPU work. Like x1, it is deliberately **not** a Longhorn storage member and holds no GPU role: a weak, WiFi-only laptop is a bad home for replicated storage or model weights. It also sits on its own subnet (192.168.4.x), so it was a useful test that a node doesn't have to share the main LAN to join.
+An old ThinkPad T430: four cores, 8 GB of RAM, a ~108 GB SATA SSD, and no GPU. It's the weakest machine in the fleet by a wide margin, which is exactly the point — it's here to soak up small CPU-only services and free the 4090 machines to do GPU work. Like x1, it is deliberately **not** a Longhorn storage member and holds no GPU role: a weak old laptop is a bad home for replicated storage or model weights. It also sits on its own subnet (192.168.4.x), so it was a useful test that a node doesn't have to share the main LAN to join. Since November 2026 it is wired, on the same switch as a1.
 
 For months it had no workloads at all. In November 2026 it got its first one, and to my surprise it's an inference service: [nano-edge-tts](/ai/nano-edge-tts), a text-to-speech model small enough that this 2012 i5-3320M runs it about 7 times faster than real time. The weights are baked into the image, so the "no model weights on a weak laptop" rule still holds in spirit: there's no volume and nothing to lose if the node dies.
 
@@ -92,12 +102,30 @@ t430 showed up as `Ready` in `kubectl get nodes`, and I very nearly ticked the b
 
 ## spark — the arm64 node
 
-An NVIDIA DGX Spark: arm64, a GB10 chip, and **128 GB of unified memory** shared between the GPU and CPU, which lets it hold models that do not fit on the 4090s. It differs from the other nodes in several ways: a different CPU architecture (images must be multi-arch to run on it), a different subnet, and frequent downtime. The cluster treats it as a specialist and runs nothing critical on it — but since September 2026 it holds the lab's big image model. First that was [Qwen-Image 2.1](/ai/qwen-image), a 33 GB pipeline that needed the unified memory after two attempts on a 4090 fell short. Since November it's [FLUX 3 Image Klein](/ai/flux3-klein), about 45 GB resident with its prompt upsampler, which took Qwen-Image's slot. Next to it is the lab's local LLM slot, which since November 2026 has held [Nemotron 3.5 Lightning](/ai/inference-fleet), the model [Hermes](/ai/hermes) uses when it isn't on my ChatGPT subscription. spark is still on WiFi, which truncates multi-GB downloads, so model weights and images are staged on the node before a swap rather than pulled at startup.
+An NVIDIA DGX Spark: arm64, a GB10 chip, and **128 GB of unified memory** shared between the GPU and CPU, which lets it hold models that do not fit on the 4090s. It differs from the other nodes in several ways: a different CPU architecture (images must be multi-arch to run on it), a different subnet, and frequent downtime. The cluster treats it as a specialist and runs nothing critical on it. Its main job is the lab's local LLM slot, which since December 2026 holds [Qwen4-35B-A3B in FP8](/ai/inference-fleet), the model [Hermes](/ai/hermes) uses when it isn't on my ChatGPT subscription. That model needs about 70% of spark's memory, so the big image models that used to live here are parked: [Qwen-Image 2.1](/ai/qwen-image) since November, and [FLUX 3 Image Klein](/ai/flux3-klein) (both the bf16 build and the NVIDIA NIM) since December, when Klein's serving moved to a1. Music generation and speech-to-text still run on spark next to the LLM. spark is still on WiFi, which truncates multi-GB downloads, so model weights and images are staged on the node before a swap rather than pulled at startup.
+
+In December I also deleted the old model generations from spark's disk: Ripple-65B, Nemotron 3 Nano, Nemotron Omni, Bolt, Qwen-Image 2.1 and Qwen3.6-27B, about 420 GB. Their overlays are still in git, but bringing one back now means downloading it again.
 
 ## Patch day
 
 On 2026-11-07 I fully updated and rebooted a1, a2 and a3. a1 and a3 are now on the 7.0.0-42 HWE kernel and a2 on 6.8.0-149, all through kernel meta packages so they keep receiving fixes (the a3 story above is why). I skipped spark on purpose: it's the arm64 odd one out and was busy serving. The two stories above both came out of that one patch day. Rebooting everything at once is how I find out which nodes have been running on luck.
 
-## Everything runs on WiFi
+## Holding the kernel and the driver together
 
-No machine in this cluster has a live ethernet cable. Storage replication, CI image pushes, and multi-GB model downloads all run over consumer WiFi. It works better than expected, and adding wired networking is the highest-value upgrade on [the wishlist](/hardware/the-rest-of-the-fleet).
+Two of the stories on this page, a1's missing module and a2's occasional NVML mismatch, have the same root: the kernel and the NVIDIA driver changed at different times. In December 2026 it happened again, to a3. Ubuntu's unattended upgrades installed a newer NVIDIA user space (580.196) one morning while the old 580.178 kernel module stayed loaded, and a3's GPU refused new work with "Driver/library version mismatch" until a reboot.
+
+So the GPU nodes (a1, a2, a3, blade, spark) now run [`scripts/node-gpu-update-hold.sh`](https://github.com/briancaffey/home-lab/blob/main/scripts/node-gpu-update-hold.sh). It adds an apt drop-in that keeps kernel and NVIDIA packages out of unattended upgrades. Everything else, such as OpenSSL and sudo, still updates by itself. The kernel is held *with* the driver on purpose: on the nodes with prebuilt modules, letting the kernel move alone is exactly how a1 booted without `nvidia.ko`. Those two now move together, by hand, one node at a time: drain, `apt full-upgrade`, check the new kernel has its module, reboot, `nvidia-smi`, uncordon. The daily health report keeps listing held updates and "reboot required", so they don't get forgotten.
+
+The same day, [`scripts/node-ssh-keyonly.sh`](https://github.com/briancaffey/home-lab/blob/main/scripts/node-ssh-keyonly.sh) made SSH key-only on every node. Ubuntu's sshd allows passwords unless something says otherwise, so I now set it explicitly instead of assuming. The Mac is the admin hub, and I deliberately did not set up SSH between nodes: a node that gets compromised shouldn't come with keys to the others.
+
+## Cleanup day
+
+The same week I removed things nobody was using. An old Cloudflare tunnel (`cloudflared`) on a2 is gone, so nothing in the lab is reachable from the public internet anymore; [remote access](/foundations/networking#remote-access-without-opening-ports) is Tailscale only. local-studio, an experiment I had ported to Kubernetes, is gone entirely. And about 730 GB of disk that could all be re-created came back across the nodes: Docker images, Python venv volumes and caches. That is on top of the ~420 GB of retired models on spark.
+
+## Mostly WiFi, and the first cable lesson
+
+For most of this lab's life no machine had a live ethernet cable, and storage replication, CI image pushes and multi-GB model downloads all ran over consumer WiFi. In November 2026 a1 and t430 got cables: the eero feeds a Netgear router, which feeds a TP-Link switch, and the two nodes sit behind it on 192.168.4.x. a2, a3, x1, spark and blade are still on WiFi, and cabling a3 next is the highest-value upgrade on [the wishlist](/hardware/the-rest-of-the-fleet).
+
+:::warning[🔥 War story]
+The cable introduced a failure WiFi never had: one box in the middle. Around 2026-12-01 the Netgear hung. a1 and t430 were both fine, but neither could reach anything, and they stayed cut off for about four and a half days, until I power-cycled the Netgear on 2026-12-05 (restarting the switch alone didn't help). The `NodeDown` alert fired on time. I didn't notice it, because a2 dual-boots and spark is often off, so `NodeDown` fired for one of them most days and I had learned to ignore it. An alert that is usually noise hides the one time it isn't. The fix was in the alerts, not the network: `NodeDown` now pages only for the nodes that should always be up, and the ones that are often offline get a gentler alert after a day. The details are on the [alerting page](/observability/alerting#always-on-nodes-and-expected-offline-ones).
+:::

@@ -2,13 +2,13 @@
 slug: /
 sidebar_position: 1
 title: The Lab at a Glance
-description: A guided tour of a six-machine k3s home lab — GPU inference, self-hosted everything, and the AI agents that help run it.
+description: A guided tour of a seven-machine k3s home lab — GPU inference, self-hosted everything, and the AI agents that help run it.
 tags: [overview, tour]
 ---
 
 # The Lab at a Glance
 
-This site documents my home lab: **six computers in my house running about forty self-hosted services** on Kubernetes. It includes AI models with GPUs, a photo library, a media server, a password vault, a Git server, and the tooling that keeps all of it updated, backed up, and monitored.
+This site documents my home lab: **seven computers in my house running about forty self-hosted services** on Kubernetes. It includes AI models with GPUs, a photo library, a media server, a password vault, a Git server, and the tooling that keeps all of it updated, backed up, and monitored.
 
 I built it to learn how infrastructure works by running it — a real system my household depends on, since our DNS, photos, and documents all live here. Part of the project is also using AI agents as operators: they have their own credentials, access to the secret vault, and the ability to make changes to the cluster.
 
@@ -28,8 +28,10 @@ flowchart TB
     a3["a3 · RTX 4090<br/>control plane"]
     a2["a2 · RTX 4090"]
     a1["a1 · RTX 4090"]
+    blade["blade · RTX 5090 Laptop<br/>speech, dual-boots"]
     x1["x1 · laptop<br/>agent host"]
-    spark["spark · GB10<br/>arm64, often offline"]
+    t430["t430 · ThinkPad<br/>small CPU services"]
+    spark["spark · GB10<br/>arm64, the local LLM"]
   end
 
   subgraph loop["The GitOps loop"]
@@ -40,7 +42,7 @@ flowchart TB
     harbor --> argo
   end
 
-  argo -->|deploys ~40 apps| machines
+  argo -->|deploys ~60 apps| machines
 
   subgraph watch["Watching & safety"]
     prom["Prometheus"] --> am["Alertmanager"]
@@ -53,7 +55,7 @@ flowchart TB
   machines --> restic
 ```
 
-Four GPU machines and one repurposed laptop, all on home WiFi (see [the hardware](/hardware/nodes)). One Git repository feeds one deployment loop, and the alerting stack watches everything else.
+Five GPU machines and two repurposed ThinkPads, mostly on home WiFi (see [the hardware](/hardware/nodes)). One Git repository feeds one deployment loop, and the alerting stack watches everything else.
 
 ## What actually runs here
 
@@ -71,7 +73,7 @@ The lab has a **3D explorer**. [clusterscape](https://briancaffey.github.io/clus
 
 ## Where to start
 
-- **New to Kubernetes** → [The Six Machines](/hardware/nodes), then [k3s](/foundations/k3s) — the lab explained from the hardware up.
+- **New to Kubernetes** → [The Seven Machines](/hardware/nodes), then [k3s](/foundations/k3s) — the lab explained from the hardware up.
 - **Interested in the engineering** → [The Connective Tissue](/tissue/trust-fabric) — how one credential vault, one Git repo, and a delegation ladder tie forty services into one system.
 - **Here for the GitOps** → [Argo CD](/gitops/argocd) and [the CI loops](/gitops/ci-loops) — merge a pull request and the cluster updates.
 - **An AI agent** → start at `/llms.txt`. Each page's frontmatter includes `repo_path` pointers to the live configuration.

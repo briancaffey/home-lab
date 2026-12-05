@@ -8,7 +8,7 @@ repo_path: services/qwen-image/
 # Qwen-Image 2.1
 
 :::info[Parked since November 2026]
-Qwen-Image is at `replicas: 0`. [FLUX 3 Image Klein](./flux3-klein.md) took its spark slot, because the two don't fit together next to LM Studio, acestep and nemotron-asr. The weights stay in spark's Hugging Face cache, so swapping back means scaling Qwen-Image to 1 and Klein to 0. The rest of this page describes how it ran while it was live.
+Qwen-Image is at `replicas: 0`. [FLUX 3 Image Klein](./flux3-klein.md) took its spark slot, because the two don't fit together next to LM Studio, acestep and nemotron-asr. In December 2026 spark's memory went to the [Qwen4 LLM](./inference-fleet.md), and I deleted Qwen-Image's weights from spark's Hugging Face cache along with the other retired models. Bringing it back now means downloading about 33 GB again over spark's slow WiFi, and finding the memory. The rest of this page describes how it ran while it was live.
 :::
 
 **What it is:** [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1), Alibaba's open-weight image model (released 2026-09-20), served at `https://qwen.lan` by a small FastAPI wrapper around diffusers' `QwenImage21Pipeline`. One pipeline does four jobs: text-to-image, editing against up to ten reference images (you refer to them as "image 1, image 2, …" in the prompt), region-guided edits (draw a red circle on the reference, or pass a mask as a second reference), and native RGBA output — ask for "an RGBA image with transparency … the background is transparent" and you get a real transparent PNG, no background-removal pass.

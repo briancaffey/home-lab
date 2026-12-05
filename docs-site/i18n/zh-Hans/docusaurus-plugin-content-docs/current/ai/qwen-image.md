@@ -8,7 +8,7 @@ repo_path: services/qwen-image/
 # Qwen-Image 2.1
 
 :::info[2026 年 11 月起停放]
-Qwen-Image 目前是 `replicas: 0`。[FLUX 3 Image Klein](./flux3-klein.md) 接替了它在 spark 上的位置，因为两者放不下、挤不进 LM Studio、acestep 和 nemotron-asr 的旁边。权重留在 spark 的 Hugging Face 缓存里，所以换回去只需把 Qwen-Image 扩到 1、把 Klein 缩到 0。本页其余部分描述的是它在线时的运行方式。
+Qwen-Image 目前是 `replicas: 0`。[FLUX 3 Image Klein](./flux3-klein.md) 接替了它在 spark 上的位置，因为两者放不下、挤不进 LM Studio、acestep 和 nemotron-asr 的旁边。2026 年 12 月，spark 的内存给了 [Qwen4 LLM](./inference-fleet.md)，我把 Qwen-Image 的权重连同其他退役模型一起从 spark 的 Hugging Face 缓存里删掉了。现在要把它请回来，得通过 spark 那条慢吞吞的 WiFi 重新下载约 33 GB，还得腾出内存。本页其余部分描述的是它在线时的运行方式。
 :::
 
 **这是什么：** [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1)，阿里巴巴的开放权重图像模型（2026-09-20 发布），由一个包着 diffusers `QwenImage21Pipeline` 的小 FastAPI 服务在 `https://qwen.lan` 上提供。一条流水线干四件事：文生图、基于最多十张参考图的编辑（在提示词里用"image 1、image 2……"指代它们）、区域引导编辑（在参考图上画个红圈，或者把遮罩当作第二张参考图传入），以及原生 RGBA 输出——提示词里写上"This is an RGBA image with transparency … the background is transparent"，拿到的就是货真价实的透明 PNG，不需要再抠一遍背景。

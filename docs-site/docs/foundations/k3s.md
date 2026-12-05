@@ -11,7 +11,7 @@ tags: [foundations, k3s, kubernetes]
 
 ## Current architecture
 
-Six machines, one of them the control plane:
+Seven machines, one of them the control plane:
 
 ```mermaid
 graph TD
@@ -20,8 +20,10 @@ graph TD
     a2["a2 · agent<br/>RTX 4090 · all the disks"]
     x1["x1 · agent<br/>CPU-only ThinkPad"]
     t430["t430 · agent<br/>CPU-only ThinkPad · own subnet"]
+    blade["blade · agent<br/>RTX 5090 Laptop · dual-boots"]
     spark["spark · agent<br/>DGX Spark GB10 · arm64"]
     a1 --> a3
+    blade --> a3
     a2 --> a3
     x1 --> a3
     t430 --> a3
@@ -30,7 +32,7 @@ graph TD
 
 The main limitation: **a3 is the only control plane, and it runs on SQLite, not etcd.** If a3 goes down, running pods keep running, but nothing can be scheduled or changed until it is back. This is a deliberate trade-off. A three-node etcd control plane on consumer hardware over WiFi would add resilience I have not yet needed, at a cost in complexity I would pay every day. For now the single control plane is the right choice, but moving to HA is a planned next step — and the argument for it got a lot more concrete in September 2026, when [a kernel bug wedged a3 for nine hours](/hardware/nodes#a3--control-plane) and took the cluster API with it. Workloads on the other nodes kept running the whole time, which is exactly what k3s promises; what I could not do was change anything.
 
-Adding a node is straightforward: run `scripts/install-k3s-server.sh` once for the server, then `scripts/install-k3s-agent.sh` for each agent. Even the arm64 DGX Spark on a different subnet joined without any special handling. The catch is that *joining* is the easy 10% — the token gets a node to `Ready`, but the host prep that keeps it healthy (disabling laptop sleep, WiFi power-save, inotify limits, LAN-CA trust, registry pinning, and since September 2026 the **kernel lockup guard**) is separate, and skipping it is silent. t430, the newest agent, joined `Ready` with almost none of that applied; see [The Six Machines](/hardware/nodes) for how that went. The prep scripts are all `scripts/node-*.sh` in the repo and the onboarding runbook is [`docs/20`](https://github.com/briancaffey/home-lab/blob/main/docs/20-node-onboarding-runbook.md).
+Adding a node is straightforward: run `scripts/install-k3s-server.sh` once for the server, then `scripts/install-k3s-agent.sh` for each agent. Even the arm64 DGX Spark on a different subnet joined without any special handling. The catch is that *joining* is the easy 10% — the token gets a node to `Ready`, but the host prep that keeps it healthy (disabling laptop sleep, WiFi power-save, inotify limits, LAN-CA trust, registry pinning, since September 2026 the **kernel lockup guard**, and since December 2026 **key-only SSH** plus, on GPU nodes, an **update hold** that keeps the kernel and the NVIDIA driver out of unattended upgrades so they move together) is separate, and skipping it is silent. t430 joined `Ready` with almost none of that applied; see [The Seven Machines](/hardware/nodes) for how that went. The prep scripts are all `scripts/node-*.sh` in the repo and the onboarding runbook is [`docs/20`](https://github.com/briancaffey/home-lab/blob/main/docs/20-node-onboarding-runbook.md).
 
 ## Nodes that reboot themselves
 

@@ -23,7 +23,7 @@ flowchart TD
     H -->|"kubectl hand<br/>(scoped RBAC)"| K["read everywhere<br/>write ONLY inference-club"]
     H -->|"vault hand<br/>(bot account)"| V["Vaultwarden<br/>Automation collection"]
     H -->|"LLM calls"| L["LiteLLM<br/>own key, own budget"]
-    L -->|"nemotron-lightning<br/>(local only)"| S["spark vLLM slot<br/>Nemotron 3.5 Lightning"]
+    L -->|"qwen4-35b-a3b<br/>(local only)"| S["spark vLLM slot<br/>Qwen4-35B-A3B FP8"]
     H -->|"ChatGPT subscription<br/>(device-code login)"| C["OpenAI Codex provider"]
     I["iPhone · Hermes app"] -->|"tailnet only"| H
     H -.traces via hermes-otel.-> P["W&B Weave · Phoenix · Langfuse<br/>(six more parked)"]
@@ -67,7 +67,7 @@ So the dashboard gets one Tailscale Ingress, [`ingress-hermes.yaml`](https://git
 Hermes can now use two kinds of model, and I switch between them from the app depending on the task:
 
 - **My ChatGPT subscription.** `hermes auth add openai-codex` runs a device-code login: the pod prints a link and a code, and I approve it from any device. That works fine from a headless pod with no browser. It's the frontier option, paid for by a subscription I already have instead of per-token API spend.
-- **A local model on spark.** NVIDIA's Nemotron 3.5 Lightning now holds the [spark vLLM slot](./inference-fleet.md), with an 80K context window because Hermes needs more than 64K. It generates about 112 tokens/s and its tool calls parse cleanly. LiteLLM exposes it as `nemotron-lightning`, a **local-only** route with no cloud fallback. If spark is down, asking for it by name returns an error. It never quietly sends the request to a cloud provider.
+- **A local model on spark.** Since 2026-12-05 the [spark vLLM slot](./inference-fleet.md) holds Qwen4-35B-A3B in FP8, served with a 256K context window (Hermes needs more than 64K, and its seed config now declares 262144). It reads images as well as text, and its tool calls parse with Qwen's own parser. Before it, the slot held NVIDIA's Nemotron 3.5 Lightning (80K context, about 112 tokens/s) and, for a few days, Inkling 2 Mini. LiteLLM exposes it as `qwen4-35b-a3b`, a **local-only** route with no cloud fallback. If I set a reasoning effort for it, the choices are `low`, `high`, `xhigh` or `off`. If spark is down, asking for it by name returns an error. It never quietly sends the request to a cloud provider.
 
 The old default, NVIDIA's hosted nemotron-3-super, was retired upstream and now returns a 404, so a fresh install needed a new default anyway. I'm not writing down which model is "the default" here. I change it from the app often enough that this page would always be out of date.
 

@@ -36,9 +36,9 @@ sequenceDiagram
 
 薄弱点在于 Pi-hole 住在哪里。它跑在 a2 上——也就是那台双系统启动 Windows 的节点——而集群内的 `*.lan` 解析会转发给它。2026 年 11 月，这个组合让 a2 在启动时陷入了死锁（故事在[节点页面](/hardware/nodes)）。我已排上日程的修复：让 CoreDNS 自己应答 `*.lan`，而不是转发给 Pi-hole；让 a2 自己的解析器指向路由器，而不是同一台机器上的 Pi-hole；再给 a2 腾出一些磁盘空间。
 
-## 不开端口的远程访问
+## 不开端口的远程访问 {#remote-access-without-opening-ports}
 
-在外面的时候，一组精选的服务可以通过 [Tailscale](https://tailscale.com) 访问——每个暴露的服务都有自己的 tailnet 主机名和真正的 Let's Encrypt 证书。Tailnet 的 ACL 是**默认拒绝**：没有明确授权就什么都连不上，而且只有真正值得远程访问的少数服务才会暴露。任何东西都不对公网开放。
+在外面的时候，一组精选的服务可以通过 [Tailscale](https://tailscale.com) 访问——每个暴露的服务都有自己的 tailnet 主机名和真正的 Let's Encrypt 证书。Tailnet 的 ACL 是**默认拒绝**：没有明确授权就什么都连不上，而且只有真正值得远程访问的少数服务才会暴露。没有任何东西对公网开放。有一阵子这句话有个被我忘掉的例外：a2 上还跑着一个旧的 Cloudflare 隧道（`cloudflared`）。我在 2026 年 12 月把它删了，所以现在从外面进来只有 Tailscale 一条路，这句话又成真了。
 
 如今 tailnet 上有十八个服务，目录（短名、后端 Service、实际运行在哪个节点）就是 [`clusters/home/tailscale/README.md`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/tailscale/README.md) 里的那张表。Homepage 的静态"Tailnet"分组为每一行配了一个磁贴，最新加入的是 LiteLLM、Langfuse 和 Phoenix，每个磁贴都有实时状态点。我想要这些状态点是因为 a2：它双系统启动 Windows 打游戏，它离开的时候，所有托管在 a2 上的 tailnet 名字都会返回 502。代理 Pod 漂在其他节点上、一直在线，所以"tailnet 主机名有应答"不等于"应用在线"。现在红点会在我开始排查之前告诉我看到的是哪一种。
 

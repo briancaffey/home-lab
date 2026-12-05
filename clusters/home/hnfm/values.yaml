@@ -21,7 +21,7 @@ nodeSelector:
   inference-club.com/box: a2
 
 # LLM goes through LiteLLM in-cluster as route `qwen4-35b-a3b`: Qwen4
-# 35B-A3B on vLLM on the spark box (replaced `qwen4-35b-a3b` on
+# 35B-A3B on vLLM on the spark box (replaced `inkling-2-mini` on
 # 2026-12-05). Qwen4 reads images, so vision uses it too.
 inference:
   llm:

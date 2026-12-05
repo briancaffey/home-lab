@@ -32,6 +32,22 @@ description: 从规则朝虚空开火，到手机嗡嗡作响——完整的告�
 
 {/* screenshot: observability/node-runaway-cpu-graph.png — a3's per-CPU system-mode graph from 2026-09-22, two flat lines at 100% */}
 
+## 常在线节点与预期会离线的节点 {#always-on-nodes-and-expected-offline-ones}
+
+直到 2026 年 12 月，`NodeDown` 对所有节点一视同仁。听起来公平，其实不然，因为七个节点里有三个经常按计划离线：a2 双系统启动 Windows 打游戏，blade 是一台同样如此的游戏本，spark 有时会关机。于是 `NodeDown` 几乎每天都会为其中一台响一次，我也学会了看都不看就划掉。
+
+:::warning[🔥 War story]
+2026-12-01 前后，有线 192.168.4.x 路径（eero → Netgear → TP-Link 交换机）上的那台 Netgear 路由器卡死了。a1 和 t430 挂在它后面，两台都断网了大约四天半，直到 2026-12-05 我给 Netgear 断电重启才恢复（只重启交换机没用）。`NodeDown` 按时为它们两个都触发了，而我没注意到，因为它看起来和平常 a2、spark 的告警一模一样。规则本身是好的。失灵的是我的注意力，因为这条规则早已把我训练成会无视它。一个平时总是噪音的告警，没法告诉你它不是噪音的那一次。
+:::
+
+所以现在规则包按节点*应有*的表现把它们分成两组：
+
+- `NodeDown`（**critical**，5 分钟）只覆盖常在线的节点：a1、a3、x1 和 t430。这几台里任何一台连不上，就是出事了，应该把我叫醒。
+- `ExpectedHostOfflineLong`（**warning**，24 小时）覆盖 a2、spark 和 blade。离线一个晚上对它们来说很正常。离线超过一天，多半意味着机器还停在 Windows 里、被拔了电，或者丢了，值得去看一眼。
+- `TargetDown` 不再重复报节点故障。它跳过 node-exporter 这个 job（上面两条规则已经覆盖），并且压制所在主机 node-exporter 已经挂掉的所有目标。一台机器掉线时，我收到的是这台主机的一条告警，而不是它上面每个 exporter 各一条。
+
+这些规则按局域网 IP 匹配节点，所以新节点得手动加到正确的组里。这是刻意的：一台节点是不是常在线，由我决定，而不是靠推断。规则在 [`homelab-alerts.yml`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/monitoring/config/homelab-alerts.yml) 里。
+
 **"停放不等于宕机。"** 这里的模型服务器为了共享四块 GPU 而频繁缩容到零——那是一种运维节奏，不是故障。所以推理舰队完全豁免*存在性*告警；取而代之的是**行为**规则（KV-cache 压力、请求积压、首 token 变慢），它们只在模型正经服务时*才可能*触发，停放时自动沉默。每个服务零配置，两个方向都正确。
 
 三个告警源共享同样两条通道：Prometheus/Alertmanager（指标）、**Gatus**（18 个端点健康检查——`jellyfin.lan` 真的在应答吗？）、**Scrutiny**（磁盘健康）。一部手机，一份书面记录，谁先发现谁上报。

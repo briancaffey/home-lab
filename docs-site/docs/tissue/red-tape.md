@@ -22,7 +22,7 @@ flowchart TD
 
 Everything got the same treatment: find the friction, fix it *everywhere at once*, encode the fix as an idempotent script in the repo so it survives rebuilds. The sprint's greatest hits:
 
-- **Passwordless sudo** on every node (`scripts/node-sudoers.sh`). SSH was already key-only, so a `NOPASSWD` drop-in changed no real security boundary — it just meant node operations could finally run unattended.
+- **Passwordless sudo** on every node (`scripts/node-sudoers.sh`). SSH logins already used keys, so a `NOPASSWD` drop-in changed no real security boundary — it just meant node operations could finally run unattended. That reasoning rested on SSH being key-only, which I had assumed rather than set: Ubuntu's sshd accepts passwords unless something says otherwise. Since December 2026 `scripts/node-ssh-keyonly.sh` sets it explicitly on every node, and the Mac stays the one admin hub, with no SSH between nodes.
 - **Trust everywhere** (`scripts/trust-lan-ca.sh`): the internal certificate authority installed into every node's OS trust store, plus split DNS so every machine resolves the lab's `.lan` names. Before this, only the laptop could talk to services properly — the laptop was a single point of failure made of trust.
 - **Vault completeness:** every credential actually *in* the vault ([trust fabric](/tissue/trust-fabric)), so "the password is somewhere" stopped being a category of blocker.
 - **Node hygiene** (`scripts/node-powersave.sh`): no sleeping, no lid-closing accidents, no WiFi power-save. This one paid for itself immediately — one node's WiFi power-save was **on**, which explained months of it mysteriously dropping off the network.

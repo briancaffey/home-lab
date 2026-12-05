@@ -18,7 +18,7 @@ hn.fm 是一个 Argo CD **多源（multi-source）** Application，这种拆分�
 - 环境 values *放在这里*，即 [`clusters/home/hnfm/values.yaml`](https://github.com/briancaffey/home-lab/tree/main/clusters/home/hnfm)。集群知道用哪个节点、开哪些功能、走哪个网关。
 - 应用仓库的 CI 构建镜像，推到 `harbor.lan/apps/`，然后把新的镜像 tag 提交进那个 values 文件。**那次提交就是发布**——Argo 察觉、同步、完事。
 
-密钥通过 External Secrets 从 Vaultwarden 条目里取得；两个仓库里都没有任何敏感内容。LLM 调用走集群内的 [LiteLLM 网关](../ai/litellm.md)，固定到 spark 上的本地模型且*没有*任何回退——我可不想一份 Hacker News 摘要悄悄向云厂商计费。
+密钥通过 External Secrets 从 Vaultwarden 条目里取得；两个仓库里都没有任何敏感内容。LLM 调用走集群内的 [LiteLLM 网关](../ai/litellm.md)，固定到 spark 上的本地模型且*没有*任何回退——我可不想一份 Hacker News 摘要悄悄向云厂商计费。从 2026 年 12 月起，这个模型是 Qwen4-35B-A3B；因为它能读图，写稿、筛选故事和视觉现在由同一个模型包办（路由 `qwen4-35b-a3b`，配置在 [`clusters/home/hnfm/values.yaml`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/hnfm/values.yaml)）。声音来自 blade 上的 Magpie，所以 blade 进了 Windows 时，电台会安静下来，直到它回来。
 
 ```mermaid
 flowchart LR

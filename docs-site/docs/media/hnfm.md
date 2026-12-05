@@ -18,7 +18,7 @@ hn.fm is an Argo CD **multi-source** Application, and the split is deliberate:
 - The environment values live *here*, in [`clusters/home/hnfm/values.yaml`](https://github.com/briancaffey/home-lab/tree/main/clusters/home/hnfm). The cluster knows which node, which features, which gateway.
 - The app repo's CI builds the images, pushes them to `harbor.lan/apps/`, and commits a new image tag into that values file. **That commit is the rollout** — Argo notices, syncs, done.
 
-Secrets arrive through External Secrets from a Vaultwarden item; nothing sensitive sits in either repo. The LLM calls go through the in-cluster [LiteLLM gateway](../ai/litellm.md), pinned to a local model on spark with *no* fallbacks — I don't want a Hacker News digest quietly billing a cloud provider.
+Secrets arrive through External Secrets from a Vaultwarden item; nothing sensitive sits in either repo. The LLM calls go through the in-cluster [LiteLLM gateway](../ai/litellm.md), pinned to a local model on spark with *no* fallbacks — I don't want a Hacker News digest quietly billing a cloud provider. Since December 2026 that model is Qwen4-35B-A3B, and because it reads images, one model now covers writing, story triage and vision (route `qwen4-35b-a3b`, set in [`clusters/home/hnfm/values.yaml`](https://github.com/briancaffey/home-lab/blob/main/clusters/home/hnfm/values.yaml)). The voices come from Magpie on blade, so when blade is booted into Windows the radio is quiet until it's back.
 
 ```mermaid
 flowchart LR
