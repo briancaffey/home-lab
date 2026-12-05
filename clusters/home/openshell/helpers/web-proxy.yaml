@@ -1,0 +1,84 @@
+# The "open web lane" for sandboxed agents.
+#
+# OpenShell policy is an allowlist of NAMED hosts: there is no "any host" rule
+# (DNS itself is policy-gated). To let an agent read the public internet
+# without listing every site, the sandbox policy allows exactly one extra
+# destination — this forward proxy — and tools inside the sandbox use it via
+# HTTPS_PROXY. What the proxy enforces, outside the agent's reach:
+#   - public destinations only: every private, CGNAT (tailnet), link-local and
+#     loopback range is refused, so it cannot be used to reach the LAN, the
+#     cluster, or the cloud-metadata address;
+#   - ports 80 and 443 only;
+#   - one access-log line per request / CONNECT (kubectl logs deploy/web-proxy).
+# Cluster and LAN services are NOT reached through here: they get their own
+# named rules in the sandbox policy.
+#
+# To run a sandbox strictly (allowlist only), remove the `open_web` rule from
+# its policy; nothing here needs to change.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-proxy-config
+data:
+  squid.conf: |
+    http_port 3128
+    acl private_dst dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/3
+    acl private_dst6 dst ::1/128 fc00::/7 fe80::/10
+    acl web_ports port 80 443
+    acl tls_ports port 443
+    acl CONNECT method CONNECT
+    http_access deny private_dst
+    http_access deny private_dst6
+    http_access deny !web_ports
+    http_access deny CONNECT !tls_ports
+    http_access allow all
+    cache deny all
+    forwarded_for delete
+    via off
+    dns_v4_first on
+    shutdown_lifetime 2 seconds
+    logformat openweb %{%Y-%m-%dT%H:%M:%S}tl %>a %Ss/%03>Hs %rm %ru %<st
+    access_log stdio:/var/log/squid/access.log openweb
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: web-proxy }
+  template:
+    metadata:
+      labels: { app: web-proxy }
+      annotations:
+        reloader.stakater.com/auto: "true"
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        inference-club.com/box: a3
+      containers:
+        - name: squid
+          image: ubuntu/squid:latest
+          ports:
+            - { name: proxy, containerPort: 3128 }
+          volumeMounts:
+            - { name: config, mountPath: /etc/squid/squid.conf, subPath: squid.conf }
+          readinessProbe:
+            tcpSocket: { port: proxy }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 512Mi }
+      volumes:
+        - name: config
+          configMap: { name: web-proxy-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-proxy
+spec:
+  selector: { app: web-proxy }
+  ports:
+    - { name: proxy, port: 3128, targetPort: proxy }

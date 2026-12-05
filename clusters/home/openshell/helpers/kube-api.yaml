@@ -1,0 +1,84 @@
+# Cluster control for sandboxed agents, without a token in the sandbox.
+#
+# OpenShell forbids ServiceAccount tokens inside a sandbox and blocks the API
+# server port. Instead, this pod holds the ServiceAccount and runs
+# `kubectl proxy`; the sandbox policy allows kubectl (only) to reach it. The
+# agent gets exactly the RBAC below — the same shape as the unsandboxed
+# Hermes in clusters/home/hermes/rbac.yaml — and can never read the token.
+#   READ  cluster-wide : `view` (no Secrets) + hermes-cluster-read
+#   WRITE inference-club only : `edit`
+# kubectl proxy also refuses exec/attach paths by default.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hermes-sandbox
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hermes-sandbox-view
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view }
+subjects:
+  - { kind: ServiceAccount, name: hermes-sandbox, namespace: openshell-helpers }
+---
+# ClusterRole hermes-cluster-read is defined in clusters/home/hermes/rbac.yaml.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hermes-sandbox-cluster-read
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: hermes-cluster-read }
+subjects:
+  - { kind: ServiceAccount, name: hermes-sandbox, namespace: openshell-helpers }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hermes-sandbox-edit
+  namespace: inference-club
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit }
+subjects:
+  - { kind: ServiceAccount, name: hermes-sandbox, namespace: openshell-helpers }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kube-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: kube-api }
+  template:
+    metadata:
+      labels: { app: kube-api }
+    spec:
+      serviceAccountName: hermes-sandbox
+      nodeSelector:
+        inference-club.com/box: a3
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+      containers:
+        - name: kubectl-proxy
+          image: registry.k8s.io/kubectl:v1.35.5
+          args: ["proxy", "--address=0.0.0.0", "--port=8001", "--accept-hosts=^.*$"]
+          ports:
+            - { name: http, containerPort: 8001 }
+          readinessProbe:
+            httpGet: { path: /version, port: http }
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kube-api
+spec:
+  selector: { app: kube-api }
+  ports:
+    - { name: http, port: 8001, targetPort: http }

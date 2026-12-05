@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Helper services that live OUTSIDE the sandboxes (namespace openshell-helpers)
+# and that sandbox policies point at. See ../README.md.
+resources:
+  - namespace.yaml
+  - web-proxy.yaml
+  - kube-api.yaml
+  - networkpolicy.yaml
+transformers:
+  - |-
+    apiVersion: builtin
+    kind: NamespaceTransformer
+    metadata:
+      name: helpers-ns
+      namespace: openshell-helpers
+    unsetOnly: true

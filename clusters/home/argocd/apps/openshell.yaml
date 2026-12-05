@@ -61,3 +61,27 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+---
+# Helper services sandbox policies point at: the open-web egress proxy and the
+# kubectl-proxy that holds the agent's Kubernetes RBAC (namespace
+# openshell-helpers).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: home-openshell-helpers
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://forgejo.lan/brian/home-lab.git
+    targetRevision: main
+    path: clusters/home/openshell/helpers
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openshell-helpers
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
