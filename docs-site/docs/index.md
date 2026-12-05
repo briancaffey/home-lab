@@ -67,7 +67,7 @@ Five GPU machines and two repurposed ThinkPads, mostly on home WiFi (see [the ha
 
 ## A 3D view of the cluster
 
-The lab has a **3D explorer**. [clusterscape](https://briancaffey.github.io/clusterscape/) renders the cluster visually: machines, pods, and the services that connect to them. It reads a sanitized snapshot of the real cluster, and it's a useful way to see how the pieces fit together.
+The lab has a **3D explorer**. [clusterscape](https://briancaffey.github.io/clusterscape/) renders the cluster visually: machines, pods, and the services that connect to them. It reads a sanitized snapshot of the real cluster, and it's a useful way to see how the pieces fit together. Version 2.0 is in progress and not deployed yet. It adds the GitOps machinery (Forgejo, Harbor, Argo CD) as a district in front of the nodes, sizes that come from real hardware numbers, and a guided tour that replays a real change from commit to running pod.
 
 {/* screenshot: index/clusterscape-hero.png — hero shot, Brian wants to compose this one personally */}
 

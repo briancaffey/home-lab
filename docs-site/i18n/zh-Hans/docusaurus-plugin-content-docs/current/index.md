@@ -67,7 +67,7 @@ flowchart TB
 
 ## 集群的 3D 视图
 
-这个实验室有一个 **3D 探索器**。[clusterscape](https://briancaffey.github.io/clusterscape/) 以可视化方式渲染集群：机器、Pod，以及连接它们的服务。它读取真实集群的脱敏快照，可以帮助你了解各个部分如何组合在一起。
+这个实验室有一个 **3D 探索器**。[clusterscape](https://briancaffey.github.io/clusterscape/) 以可视化方式渲染集群：机器、Pod，以及连接它们的服务。它读取真实集群的脱敏快照，可以帮助你了解各个部分如何组合在一起。2.0 版正在开发中，还没有部署。它把 GitOps 机制（Forgejo、Harbor、Argo CD）做成节点前面的一个街区，尺寸来自真实的硬件数字，还有一个导览会把一次真实变更从提交重放到运行中的 Pod。
 
 {/* screenshot: index/clusterscape-hero.png — hero shot, Brian wants to compose this one personally */}
 
