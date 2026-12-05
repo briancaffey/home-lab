@@ -52,7 +52,7 @@ spec:
         inference-club.com/box: a2
       containers:
         - name: paperless
-          image: ghcr.io/paperless-ngx/paperless-ngx:3.4.2
+          image: ghcr.io/paperless-ngx/paperless-ngx:3.5.1
           envFrom:
             - configMapRef:
                 name: paperless-config
@@ -79,6 +79,9 @@ spec:
             httpGet:
               path: /
               port: http
+              # kubelet sends the pod IP as Host, which ALLOWED_HOSTS rejects
+              httpHeaders:
+                - { name: Host, value: localhost }
             initialDelaySeconds: 30
             periodSeconds: 10
             failureThreshold: 40

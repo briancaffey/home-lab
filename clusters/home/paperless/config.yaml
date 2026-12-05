@@ -11,6 +11,9 @@ data:
   PAPERLESS_DBUSER: paperless
   # CSRF / trusted origin — must match how you reach the UI.
   PAPERLESS_URL: https://paperless.lan
+  # 3.5+ no longer defaults ALLOWED_HOSTS to '*': list the in-cluster names
+  # too (Gatus, Hermes call the Service directly). localhost is always added.
+  PAPERLESS_ALLOWED_HOSTS: "paperless.lan,paperless-webserver,paperless-webserver.paperless,paperless-webserver.paperless.svc,paperless-webserver.paperless.svc.cluster.local"
   PAPERLESS_OCR_LANGUAGE: eng
   PAPERLESS_TIME_ZONE: Etc/UTC
   # Superuser auto-created on first start (password from the Secret).
