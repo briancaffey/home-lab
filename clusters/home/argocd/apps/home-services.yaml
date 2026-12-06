@@ -216,6 +216,28 @@ spec:
     syncOptions:
       - CreateNamespace=true
 ---
+# Loki + Promtail (cluster logs + Tetragon events), chart loki-stack.
+# Helm-inflating dir; adopted from a hand-applied install on 2026-12-05.
+# Lives in the `monitoring` namespace that home-monitoring owns.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: home-loki
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://forgejo.lan/brian/home-lab.git
+    targetRevision: main
+    path: clusters/home/loki
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+---
 # Helm-inflating dir (like open-webui) — relies on the argocd-cm
 # kustomize.buildOptions: --enable-helm patch.
 apiVersion: argoproj.io/v1alpha1

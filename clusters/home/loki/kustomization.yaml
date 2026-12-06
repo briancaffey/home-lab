@@ -3,8 +3,8 @@ kind: Kustomization
 
 # Loki + Promtail (log aggregation). Lands in the existing `monitoring`
 # namespace (created by clusters/home/monitoring) alongside Prometheus/Grafana.
-# Build/apply with the standalone kustomize binary:
-#   kustomize build --enable-helm clusters/home/loki | kubectl apply -f -
+# Deployed by Argo CD (app `home-loki`, since 2026-12-05). Local render:
+#   kustomize build --enable-helm clusters/home/loki
 # The Loki datasource is wired into Grafana via
 # clusters/home/monitoring/config/grafana-datasources.yml.
 
@@ -15,3 +15,18 @@ helmCharts:
     releaseName: loki
     namespace: monitoring
     valuesFile: values.yaml
+
+# The chart's `helm test` pod + its ConfigMap are not wanted in a GitOps app.
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: loki-loki-stack-test
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: loki-loki-stack-test
