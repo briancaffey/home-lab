@@ -13,7 +13,11 @@ echo "run dir: $RUN"
 
 probe() { # name ssh
   local name="$1" target="$2" out="$RUN/raw/$1.json" t0=$SECONDS
-  if [ "$target" = local ]; then
+  if [ "$target" = local ] && [ "$(uname)" != Darwin ]; then
+    # Run from Hermes (or any non-Mac host): the Mac can't be probed remotely.
+    printf '{"skipped": true, "reason": "not probed: report ran on %s, not on the Mac"}\n' "$(hostname)" > "$out"
+    echo "  $name: skipped (not on the Mac)"; return
+  elif [ "$target" = local ]; then
     python3 "$HERE/mac_probe.py" > "$out" 2> "$RUN/raw/$name.err"
   else
     ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "$target" \

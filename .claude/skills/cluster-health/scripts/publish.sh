@@ -17,7 +17,15 @@ fi
 
 # 2. Paperless: drop the PDF in the consume dir (title = file name).
 TITLE="Cluster health report $NAME.pdf"
-if kubectl get --raw /version --request-timeout=6s >/dev/null 2>&1; then
+if [ -n "${PAPERLESS_TOKEN:-}" ]; then
+  # Hermes: no pods/exec in paperless, so use the API (token from Vaultwarden `paperless-api`).
+  CA=(); [ -f /etc/mkcert/rootCA.pem ] && CA=(--cacert /etc/mkcert/rootCA.pem)
+  curl -sf "${CA[@]}" -m 60 -H "Authorization: Token $PAPERLESS_TOKEN" \
+       -F "document=@$RUN/report.pdf;filename=$TITLE" -F "title=${TITLE%.pdf}" \
+       https://paperless.lan/api/documents/post_document/ >/dev/null \
+    && echo "paperless: queued '$TITLE' via API (OCR in ~30 s) - https://paperless.lan/" \
+    || echo "paperless: upload FAILED (report is still in the repo)"
+elif kubectl get --raw /version --request-timeout=6s >/dev/null 2>&1; then
   POD=$(kubectl -n paperless get pods -l app=paperless-webserver -o jsonpath='{.items[0].metadata.name}')
   kubectl -n paperless cp "$RUN/report.pdf" "paperless/$POD:/usr/src/paperless/consume/$TITLE" \
     && echo "paperless: queued '$TITLE' (OCR in ~30 s) - https://paperless.lan/"

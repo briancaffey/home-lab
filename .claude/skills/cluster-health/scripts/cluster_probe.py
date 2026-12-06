@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -195,8 +196,14 @@ def exposure():
            if any(k.startswith("pod-security.kubernetes.io/enforce") for k in n["metadata"].get("labels", {}))]
     cert_days, cert_sans = None, None
     sec = kj("get", "secret", "-A", "--field-selector", "metadata.name=home-tls")["items"]
-    if sec:
-        pem = base64.b64decode(sec[0]["data"]["tls.crt"]).decode()
+    pem = base64.b64decode(sec[0]["data"]["tls.crt"]).decode() if sec else ""
+    if not pem:
+        # No Secret read (Hermes's RBAC excludes Secrets): take the served cert from Traefik.
+        p = subprocess.run("openssl s_client -connect traefik.kube-system.svc.cluster.local:443 "
+                           "-servername grafana.lan </dev/null 2>/dev/null | openssl x509",
+                           shell=True, capture_output=True, text=True, timeout=20)
+        pem = p.stdout if "BEGIN CERTIFICATE" in p.stdout else ""
+    if pem:
         p = subprocess.run(["openssl", "x509", "-noout", "-enddate"], input=pem, capture_output=True, text=True)
         m = re.search(r"notAfter=(.+)", p.stdout)
         if m:
@@ -324,6 +331,13 @@ def storage_and_uptime():
 
 # ── updates: k3s, Renovate, Dependabot ─────────────────────────────────────
 def forgejo_token():
+    # Hermes: no git credential store; FORGEJO_TOKEN env, else its vault-secret tool.
+    if os.environ.get("FORGEJO_TOKEN"):
+        return os.environ["FORGEJO_TOKEN"]
+    if shutil.which("vault-secret"):
+        tok = subprocess.run(["vault-secret", "forgejo-api"], capture_output=True, text=True, timeout=60).stdout.strip()
+        if tok:
+            return tok
     p = subprocess.run(["git", "credential", "fill"], input="protocol=https\nhost=forgejo.lan\n\n",
                        capture_output=True, text=True, timeout=10, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
     m = re.search(r"^password=(.+)$", p.stdout, re.M)

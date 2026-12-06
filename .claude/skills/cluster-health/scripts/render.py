@@ -371,6 +371,29 @@ table.ut{width:100%;border-collapse:collapse;font-size:10.2px}table.ut th{text-a
 """
 
 
+def find_chrome():
+    """Mac Chrome when run by Claude on the Mac; Chromium in the Hermes pod."""
+    import glob
+    import shutil
+    for c in [os.environ.get("CH_CHROME", ""),
+              "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+              *sorted(glob.glob("/opt/hermes/tools/chromium-*/chrome-linux64/chrome"), reverse=True),
+              shutil.which("chromium") or "", shutil.which("google-chrome") or ""]:
+        if c and os.path.exists(c):
+            return c
+    sys.exit("no Chrome/Chromium found (set CH_CHROME)")
+
+
+def pdf_pages(path):
+    if sys.platform == "darwin":
+        n = subprocess.run(["mdls", "-raw", "-name", "kMDItemNumberOfPages", path],
+                           capture_output=True, text=True).stdout.strip()
+        if n.isdigit():
+            return n
+    m = re.findall(rb"/Type\s*/Pages\b.*?/Count\s+(\d+)", open(path, "rb").read(), re.S)
+    return m[0].decode() if m else "?"
+
+
 def main(run, pdf=True):
     d = json.load(open(f"{run}/findings.json"))
     nar = json.load(open(f"{run}/narrative.json")) if os.path.exists(f"{run}/narrative.json") else {}
@@ -456,13 +479,13 @@ def main(run, pdf=True):
     open(out, "w").write(doc)
     print("wrote", out)
     if pdf:
-        chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-        subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+        chrome = find_chrome()
+        extra = ["--no-sandbox"] if os.geteuid() == 0 else []  # root in a pod (Hermes)
+        subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", *extra,
                         "--run-all-compositor-stages-before-draw", "--virtual-time-budget=12000",
                         f"--print-to-pdf={run}/report.pdf", "file://" + os.path.abspath(out)],
                        capture_output=True, timeout=120)
-        pages = subprocess.run(["mdls", "-raw", "-name", "kMDItemNumberOfPages", f"{run}/report.pdf"],
-                               capture_output=True, text=True).stdout.strip()
+        pages = pdf_pages(f"{run}/report.pdf")
         print(f"wrote {run}/report.pdf · {os.path.getsize(run + '/report.pdf') // 1024} KB · pages: {pages or '?'} (must be 3)")
 
 if __name__ == "__main__":

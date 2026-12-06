@@ -19,6 +19,13 @@ resources:
   - service.yaml
   - ingress.yaml
 
+configMapGenerator:
+  # SSH config + known_hosts for the cluster health report (health-probe/README.md)
+  - name: hermes-health-probe-ssh
+    files:
+      - ssh_config=health-probe/ssh_config
+      - known_hosts=health-probe/known_hosts
+
 # Like `namespace: hermes`, but unsetOnly — a plain `namespace:` field stomps
 # the cross-namespace RoleBinding (hermes-edit → inference-club) in rbac.yaml.
 # Resources without an explicit namespace still land in `hermes`.

@@ -1,0 +1,26 @@
+# SSH config for the cluster health report run from Hermes (mounted at /root/.ssh/config).
+# The key is pinned on every machine to the read-only probe (scripts/health-probe-install.sh).
+Host a1
+  HostName 192.168.4.25
+Host a2
+  HostName 192.168.5.96
+Host a3
+  HostName 192.168.5.173
+Host spark
+  HostName 192.168.6.19
+Host blade
+  HostName 192.168.6.3
+Host x1
+  HostName 192.168.5.174
+Host t430
+  HostName 192.168.4.35
+Host inference-club
+  HostName inference.club
+  User root
+Host *
+  User brian
+  IdentityFile /etc/health-probe/id_ed25519
+  IdentitiesOnly yes
+  BatchMode yes
+  StrictHostKeyChecking yes
+  UserKnownHostsFile /root/.ssh/known_hosts

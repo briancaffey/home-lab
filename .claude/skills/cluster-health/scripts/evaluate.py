@@ -585,7 +585,11 @@ def main(run):
     computers = {}
     for name, meta in inv.items():
         d = raw.get(name, {"unreachable": True})
-        if d.get("unreachable"):
+        if d.get("skipped"):
+            add("S", "info", name, "skipped", "Not probed in this run", d.get("reason", "")[:120],
+                "Run the report from the Mac to include it.", "claude")
+            facts = {"unreachable": True, "skipped": True}
+        elif d.get("unreachable"):
             dual = "dual-boot" in meta["expect"]
             add("S", "info" if dual else "high", name, "unreachable",
                 "Offline" + (" (dual-boot: probably in Windows)" if dual else " - could not be probed"), d.get("error", "")[:120],

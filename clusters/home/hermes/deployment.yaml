@@ -228,6 +228,11 @@ spec:
             # via NODE_EXTRA_CA_CERTS. ConfigMap kept fresh by lan-certs.sh.
             - { name: mkcert-ca, mountPath: /etc/mkcert, readOnly: true }
             - { name: otel-config, mountPath: /etc/hermes-otel, readOnly: true }
+            # Cluster health report (skill cluster-health): an SSH key that every
+            # machine pins to the read-only probe (scripts/health-probe-install.sh).
+            - { name: health-probe-key, mountPath: /etc/health-probe, readOnly: true }
+            - { name: health-probe-ssh, mountPath: /root/.ssh/config, subPath: ssh_config, readOnly: true }
+            - { name: health-probe-ssh, mountPath: /root/.ssh/known_hosts, subPath: known_hosts, readOnly: true }
           resources:
             requests:
               cpu: "500m"
@@ -265,3 +270,13 @@ spec:
         - name: mkcert-ca
           configMap:
             name: mkcert-ca
+        # Private key exists only in-cluster (created by hand, see
+        # health-probe/README.md); optional so Hermes still starts without it.
+        - name: health-probe-key
+          secret:
+            secretName: hermes-health-probe
+            defaultMode: 0400
+            optional: true
+        - name: health-probe-ssh
+          configMap:
+            name: hermes-health-probe-ssh
