@@ -219,15 +219,6 @@ spec:
             - name: LANGFUSE_SECRET_KEY
               valueFrom:
                 secretKeyRef: { name: hermes-secrets, key: langfuse-secret-key }
-            - name: OPENOBSERVE_PASSWORD
-              valueFrom:
-                secretKeyRef: { name: hermes-secrets, key: openobserve-password }
-            - name: PARSEABLE_BASIC_AUTH
-              valueFrom:
-                secretKeyRef: { name: hermes-secrets, key: parseable-basic-auth }
-            - name: UPTRACE_DSN
-              valueFrom:
-                secretKeyRef: { name: hermes-secrets, key: uptrace-dsn }
           volumeMounts:
             - { name: data, mountPath: /opt/data }
             # Bot creds as files (not env) so a stray `env` in a terminal tool

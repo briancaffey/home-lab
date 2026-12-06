@@ -9,17 +9,13 @@ it down with the `helm upgrade --install` / `helm uninstall` in its README; the
 cluster Hermes (`clusters/home/hermes/hermes-otel-config.yaml`) fans every turn out
 to all of them, so a backend that is down only costs dropped batches.
 
+
+> **2026-12-06:** OpenObserve, Jaeger, Tempo, LGTM, SigNoz, Uptrace and Parseable were uninstalled (parked since 2026-11, ~110 GB on a2; home-lab#162). Their values/manifests are in git history.
+
 | dir | backend | hermes-otel `type` | traces | metrics | logs | UI | chart |
 |---|---|---|---|---|---|---|---|
 | `phoenix/` | Arize Phoenix | `phoenix` | ✅ | ❌ | ❌ | https://phoenix.lan | `arizephoenix/phoenix-helm` (OCI) |
 | `langfuse/` | Langfuse v4 | `langfuse` | ✅ | ❌ | ❌ | https://langfuse.lan | `langfuse/langfuse` |
-| `openobserve/` | OpenObserve | `openobserve` | ✅ | ✅ | ✅ | https://openobserve.lan | `openobserve/openobserve-standalone` |
-| `jaeger/` | Jaeger v2 | `jaeger` | ✅ | ❌ | ❌ | https://jaeger.lan | `jaegertracing/jaeger` |
-| `tempo/` | Grafana Tempo | `tempo` | ✅ | ❌ | ❌ | Grafana Explore | `grafana-community/tempo` |
-| `lgtm/` | OTel Collector gateway → Tempo + Prometheus | `lgtm` | ✅ | ✅ | ⏳ Loki 3 (#14) | Grafana | `open-telemetry/opentelemetry-collector` |
-| `signoz/` | SigNoz | `signoz` | ✅ | ✅ | ✅ | https://signoz.lan | `signoz/signoz` |
-| `uptrace/` | Uptrace | `uptrace` | ✅ | ✅ | ✅ | https://uptrace.lan | `uptrace/uptrace` (+ own ClickHouse/Postgres) |
-| `parseable/` | Parseable OSS | `otlp` ×3 (see README) | ✅ | ✅ | ✅ | https://parseable.lan | `parseable/parseable` |
 | `litellm/` | LiteLLM gateway (exports to Phoenix) | — | | | | https://litellm.lan | raw manifests |
 
 SaaS-only hermes-otel backends (LangSmith, Honeycomb, W&B Weave, telemetry.dev)
