@@ -14,7 +14,8 @@
 # leaves ~11 GiB KV. flux3-klein-nim is parked to make room.
 # NVFP4 KV cache is not supported on SM121, so fp8 KV.
 #
-# Context: model is 1M native; we serve 256K (262144) for agents (Hermes).
+# Context: model is 1M native; we serve 128K (131072) for agents (Hermes
+# needs ~64K). Was 256K until 2026-12-05 (cut to free spark memory).
 # Only 10 of 40 layers are full attention (2 KV heads), so KV is small,
 # about 10 KB/token in fp8.
 #

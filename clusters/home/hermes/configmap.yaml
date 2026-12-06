@@ -21,9 +21,9 @@ data:
         key_env: LITELLM_API_KEY
         api_mode: chat_completions
         models:
-          # Local: Qwen4 35B-A3B FP8 on spark's vLLM slot (256K served).
+          # Local: Qwen4 35B-A3B FP8 on spark's vLLM slot (128K served).
           qwen4-35b-a3b:
-            context_length: 262144
+            context_length: 131072
           nvidia-nemotron-super:
             context_length: 131072
           groq-llama-3.3-70b:

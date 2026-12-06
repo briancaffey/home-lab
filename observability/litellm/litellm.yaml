@@ -130,7 +130,7 @@ data:
     model_list:
       # ── In-cluster (primary, free, private) ───────────────────────────────
       # The in-cluster vLLM "active slot" on spark (Service always spark-llm;
-      # currently loaded: Qwen4 35B-A3B FP8, 256K ctx).
+      # currently loaded: Qwen4 35B-A3B FP8, 128K ctx).
       # "nemotron-omni" is kept as the stable public alias so callers (Dagster
       # LITELLM_MODEL, the fallbacks below) don't churn on model swaps — only
       # model/api_base below track the live model. vLLM ignores auth, so
@@ -150,7 +150,7 @@ data:
           api_base: http://spark-llm.inference-club.svc.cluster.local:8000/v1
           api_key: "vllm-local"
         model_info:
-          max_input_tokens: 262144
+          max_input_tokens: 131072
           supports_function_calling: true
           supports_reasoning: true
           supports_vision: true

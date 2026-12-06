@@ -10,5 +10,5 @@ metadata:
         input_modalities: [text, image, video]
         output_modalities: [text]
         features: [reasoning, tools]
-        context_length: 262144
+        context_length: 131072
         quantization: fp8
