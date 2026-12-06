@@ -48,6 +48,20 @@ echo "sysctl: softlockup_panic=$(sysctl -n kernel.softlockup_panic) watchdog_thr
 #    hard way on a3's first reboot). An explicit `modprobe` ignores the
 #    blacklist, so a tiny oneshot unit does the loading; systemd arms the
 #    device as soon as it appears.
+arm_runtime_watchdog() {
+  mkdir -p /etc/systemd/system.conf.d
+  cat > /etc/systemd/system.conf.d/10-hw-watchdog.conf <<'WDT'
+# Managed by scripts/node-lockup-guard.sh (docs/22). If PID 1 cannot pet the
+# chipset watchdog for 2 minutes (hard lockup / dead kernel), the hardware
+# resets the box instead of leaving it spinning hot and unreachable.
+[Manager]
+RuntimeWatchdogSec=120
+RebootWatchdogSec=10min
+WDT
+  systemctl daemon-reexec
+  echo "hw watchdog: $(systemctl show -p RuntimeWatchdogUSec --value) on $(systemctl show -p WatchdogDevice --value) ($(cat /sys/class/watchdog/watchdog0/identity 2>/dev/null))"
+}
+
 if modprobe iTCO_wdt 2>/dev/null && [ -e /dev/watchdog0 ]; then
   rm -f /etc/modules-load.d/iTCO_wdt.conf
   cat > /etc/systemd/system/hw-watchdog.service <<'UNIT'
@@ -73,27 +87,23 @@ WantedBy=sysinit.target
 UNIT
   systemctl daemon-reload
   systemctl enable --now hw-watchdog.service >/dev/null 2>&1
-  mkdir -p /etc/systemd/system.conf.d
-  cat > /etc/systemd/system.conf.d/10-hw-watchdog.conf <<'WDT'
-# Managed by scripts/node-lockup-guard.sh (docs/22). If PID 1 cannot pet the
-# chipset watchdog for 2 minutes (hard lockup / dead kernel), the hardware
-# resets the box instead of leaving it spinning hot and unreachable.
-[Manager]
-RuntimeWatchdogSec=120
-RebootWatchdogSec=10min
-WDT
-  systemctl daemon-reexec
-  echo "hw watchdog: $(systemctl show -p RuntimeWatchdogUSec --value) on $(systemctl show -p WatchdogDevice --value)"
+  arm_runtime_watchdog
+elif [ -e /dev/watchdog0 ]; then
+  # A watchdog the kernel already loads itself (e.g. the SBSA generic
+  # watchdog on spark's arm64 GB10): just have systemd pet it.
+  arm_runtime_watchdog
 else
-  echo "hw watchdog: no iTCO_wdt device on this board — sysctl guard only"
+  echo "hw watchdog: no watchdog device on this board — sysctl guard only"
 fi
 
 # 3. CPU microcode via the OS loader (applied at next boot).
 export DEBIAN_FRONTEND=noninteractive
 if grep -qi GenuineIntel /proc/cpuinfo; then
   dpkg -s intel-microcode >/dev/null 2>&1 || apt-get install -y intel-microcode
-else
+elif grep -qi AuthenticAMD /proc/cpuinfo; then
   dpkg -s amd64-microcode >/dev/null 2>&1 || apt-get install -y amd64-microcode
+else
+  echo "microcode: not an x86 CPU ($(uname -m)), firmware handles it"
 fi
 echo "microcode package: $(dpkg-query -W -f='${Package} ${Version}\n' intel-microcode amd64-microcode 2>/dev/null | paste -sd' ')"
 
@@ -101,7 +111,7 @@ echo "microcode package: $(dpkg-query -W -f='${Package} ${Version}\n' intel-micr
 if [ "$WANT_KERNEL" = 1 ]; then
   apt-get install -y linux-generic-hwe-24.04
   echo "kernel meta installed; newest: $(ls /boot/vmlinuz-* | sort -V | tail -1). REBOOT to activate."
-elif ! dpkg-query -W -f='${Package}\n' 'linux-generic*' 'linux-image-generic*' 2>/dev/null | grep -q .; then
+elif ! dpkg-query -W -f='${Package}\n' 'linux-generic*' 'linux-image-generic*' 'linux-image-nvidia-hwe*' 'linux-nvidia-hwe*' 2>/dev/null | grep -q .; then
   echo "WARNING: no linux-generic* meta-package — this kernel never gets updates. Re-run with --kernel."
 fi
 echo "OK on $(hostname)"
