@@ -13,6 +13,9 @@ kind: ClusterSecretStore
 metadata:
   name: vaultwarden
 spec:
+  # Re-validate every minute: after a2 (Vaultwarden) crashed on 2026-12-05 the
+  # store stayed "not ready" and all 53 secrets failed until nudged by hand.
+  refreshInterval: "1m"
   provider:
     webhook:
       url: "http://vaultwarden-bridge.external-secrets.svc:8087/list/object/items?search={{ .remoteRef.key }}"

@@ -1,0 +1,13 @@
+# Exposes the ESO controller's metrics (:8080) so Prometheus can scrape them
+# (static_configs, no ServiceMonitors) -> store/ExternalSecret alerts in
+# clusters/home/monitoring/config/homelab-alerts.yml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: external-secrets-metrics
+  namespace: external-secrets
+spec:
+  selector:
+    app.kubernetes.io/name: external-secrets
+  ports:
+    - { name: metrics, port: 8080, targetPort: 8080 }

@@ -54,6 +54,25 @@ groups:
   # paged. Nodes now panic+reboot on lockups (scripts/node-lockup-guard.sh);
   # these rules catch the cases the kernel watchdog can't, and tell us when
   # the guard fired.
+  - name: secrets
+    rules:
+      # 2026-12-05: a2 crashed, the Vaultwarden store went "not ready" and all
+      # 53 secrets silently stopped refreshing. These make that loud.
+      - alert: VaultwardenSecretStoreNotReady
+        expr: max(clustersecretstore_status_condition{name="vaultwarden",condition="Ready",status="True"}) == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Secret store 'vaultwarden' is not ready: no secret can refresh"
+          description: "Check vault.lan (Vaultwarden on a2) and the vaultwarden-bridge pod (locked? crash-looping?). The store re-validates every 1m."
+      - alert: ExternalSecretsNotSyncing
+        expr: count(externalsecret_status_condition{condition="Ready",status="False"} == 1) > 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} ExternalSecret(s) failing to sync"
+          description: "kubectl get externalsecrets -A | grep -v SecretSynced"
+
   - name: node-runaway
     rules:
       - alert: NodeCPUStuckInKernel

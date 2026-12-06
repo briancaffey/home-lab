@@ -118,6 +118,12 @@ scrape_configs:
       - targets: ["192.168.6.3:2112"]     # blade
         labels: { node: blade }
 
+  # External Secrets controller: store + ExternalSecret status (alerts in
+  # homelab-alerts.yml: VaultwardenSecretStoreNotReady, ExternalSecretsNotSyncing).
+  - job_name: external-secrets
+    static_configs:
+      - targets: ["external-secrets-metrics.external-secrets.svc.cluster.local:8080"]
+
   # Prometheus scraping itself.
   - job_name: prometheus
     static_configs:
