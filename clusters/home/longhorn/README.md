@@ -1,3 +1,9 @@
+> **PARKED since 2026-12-05 (brian/home-lab#163).** Longhorn was uninstalled:
+> it ran 29 pods / ~840 MiB for one 13 GB re-downloadable volume (dia-models,
+> now local-path `dia-models-a3` on a3's HDD). Values, StorageClass, ingress and
+> scripts stay here; the Argo Application is in `argocd-application.parked.yaml`.
+> Revive = put that Application back and follow the steps below.
+
 # Longhorn — replicated block storage — MANAGED BY ARGO CD (home-longhorn)
 
 Since 2026-07-07 the chart is an Argo multi-source Application (upstream
