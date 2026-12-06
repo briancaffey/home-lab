@@ -169,7 +169,7 @@ def page_groups(d, rolled, notes):
             continue
         main = [f for f in rows if f["severity"] in ("critical", "high", "medium")]
         low = [f for f in rows if f["severity"] == "low"]
-        cap = {"S": 5, "C": 7, "U": 5, "D": 3, "W": 3, "B": 2}[g]
+        cap = {"S": 5, "C": 6, "U": 5, "D": 3, "W": 3, "B": 2}[g]
         shown, hidden = main[:cap], main[cap:]
         c = meta["counts"]
         counts = " ".join(f'<span style="color:{SEV_COLOR[s]}">{c[s]} {s[:4] if s != "low" else s}</span>' for s in ("critical", "high", "medium", "low") if c[s])
@@ -446,7 +446,7 @@ def main(run, pdf=True):
 <div class="box"><h3>Signals this week</h3><p><b>Alert hours (7 d):</b> {E(alerts)}.</p>
 <p><b>Uptime checks:</b> {gup}/{len(gat)} endpoints up. <b>Image scan:</b> {tv.get("reports", 0)} images, {tv.get("critical", 0)} critical CVEs.</p>
 <p><b>Tailnet:</b> {len(d["cluster"].get("tailnet_ingresses", []))} services published.</p></div></div>
-<div class="verdict"><h3>How to use this report</h3><p>{E(nar.get("verdict", "Pick a group letter from page 2 and say “do group X”. Claude opens a Forgejo issue per item, makes the change through git and Argo CD (or over SSH for node work), re-runs the matching checks, and closes the issue with the before/after numbers. Items tagged “you” get an issue with exact steps."))}</p></div>
+<div class="verdict"><p><b>How to use this report:</b> {E(nar.get("verdict", "Pick a group letter from page 2 and say “do group X”. Claude opens a Forgejo issue per item, makes the change through git and Argo CD (or over SSH for node work), re-runs the matching checks, and closes the issue with the before/after numbers. Items tagged “you” get an issue with exact steps."))}</p></div>
 <div class="foot"><span>Raw data + findings.json sit next to this file in the cluster-health-reports repo</span><span>3 / 3</span></div></div>"""
 
     doc = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Cluster health report ' + E(d["run"]) + '</title>'

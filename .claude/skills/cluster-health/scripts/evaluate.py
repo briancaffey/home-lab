@@ -548,7 +548,7 @@ def posture(raw, cl):
     n = len(linux)
     count = lambda fn: sum(1 for d in linux.values() if fn(d))
     backups = [c for c in k.get("cronjobs", []) if "backup" in c["name"] and not c["suspended"]]
-    fresh = [c for c in backups if (c["last_success_age_d"] or 9) <= 1.5]
+    fresh = [c for c in backups if (9 if c["last_success_age_d"] is None else c["last_success_age_d"]) <= 1.5]
     dep = up.get("dependabot", {})
     rows = [
         ("SSH is key-only", count(lambda d: d["security"].get("ssh_password_auth") == "no"), n),
