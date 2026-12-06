@@ -34,8 +34,8 @@ tetragon:
   # An event is exported if it matches ANY allow line and NO deny line.
   # Fields inside one line are ANDed.
   #
-  # PROCESS_EXIT is left out on purpose: it doubles volume and Loki has no
-  # retention configured. Add it back if you want exit codes / lifetimes.
+  # PROCESS_EXIT is left out on purpose: it doubles volume (Loki keeps 14
+  # days since 2026-12-05). Add it back if you want exit codes / lifetimes.
   exportAllowList: |-
     {"event_set":["PROCESS_EXEC", "PROCESS_KPROBE", "PROCESS_UPROBE", "PROCESS_TRACEPOINT", "PROCESS_LSM"]}
   # namespace "" = processes that are not in a pod (the host). Host exec
@@ -62,8 +62,9 @@ tetragon:
   # node_labels map — ~6.3 KB on these nodes because of the NFD /
   # gpu-feature-discovery labels. That is ~80% of each event (~7.9 KB total,
   # ~4.6 GB/day raw at ~415 events/min after the tuning above). The agent has
-  # no flag for it and fieldFilters only reach inside the event. The fix is a
-  # promtail `replace` stage for {namespace="tetragon"} in clusters/home/loki.
+  # no flag for it and fieldFilters only reach inside the event. FIXED
+  # 2026-12-05: a promtail `replace` stage in clusters/home/loki strips it
+  # (5.3 KB -> 1.6 KB per line), and Loki now keeps 14 days.
 
   # The parent block repeats the pod identity already on the process; drop
   # it from the export. Parent binary, arguments and exec_id are kept.

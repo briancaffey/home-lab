@@ -19,9 +19,9 @@ events reach Loki, zero ring-buffer loss, ~170–200 Mi per agent. The policies
 in `policies/` and `enforce/` are schema-valid but have **never been loaded**
 — the "verify" items under phases 2 and 3 are still real unknowns.
 
-Open item from day one: each event carries ~6.3 KB of `node_labels` (see the
-note in `values.yaml`); strip it in promtail before leaving this running for
-months, since Loki has no retention.
+Day-one open item, fixed 2026-12-05: each event carried ~6.3 KB of
+`node_labels`; promtail now strips it before Loki (clusters/home/loki), and
+Loki keeps 14 days.
 
 `t` below is shorthand for a shell on one agent:
 
