@@ -20,6 +20,9 @@ loki:
 
 promtail:
   enabled: true
+  # chart default 3.5.1 (2 criticals: grpc + Go stdlib); talks to Loki's push API
+  image:
+    tag: 3.6.11
   config:
     snippets:
       pipelineStages:

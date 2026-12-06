@@ -51,6 +51,10 @@ features:
 # asked for from the control room. Needs no secret of its own.
 radio:
   enabled: true
+  # chart defaults v2.4.5 / curl 8.10.1 carried 15 criticals; these carry 1
+  liquidsoap:
+    image: savonet/liquidsoap:v2.4.7
+  curlImage: curlimages/curl:8.23.0
   produce: "off"
   editionHours: ""
 
