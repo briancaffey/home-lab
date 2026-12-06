@@ -21,3 +21,19 @@ spec:
       # `hf download` fetches all of them (20Gi overflowed; expanded live
       # 2026-07-02). Trim with --include in download-job.yaml someday.
       storage: 30Gi
+---
+# Since 2026-12-05 (home-lab#163, Longhorn parked): the weights live on a3's
+# local-path disk. RWO, pinned to a3 by the first pod that mounts it, which
+# is fine: dia-a3 is the only Dia replica that runs (dia-a2 is parked).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dia-models-a3
+  namespace: inference-club
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 30Gi
