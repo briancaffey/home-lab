@@ -12,7 +12,6 @@ resources:
   - ingress-headlamp.yaml
   - ingress-invokeai.yaml
   - ingress-jellyfin.yaml
-  - ingress-jupyter.yaml
   - ingress-open-webui.yaml
   - ingress-speedtest.yaml
   - ingress-vaultwarden.yaml

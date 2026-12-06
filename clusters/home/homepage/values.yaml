@@ -106,11 +106,6 @@ config:
             icon: invoke-ai.svg
             description: Image generation
             siteMonitor: http://invokeai.invokeai:80
-        - JupyterLab:
-            href: https://jupyter.{{HOMEPAGE_VAR_TAILNET}}.ts.net
-            icon: jupyter.png
-            description: GPU notebooks
-            siteMonitor: http://jupyter.jupyter:80
         - Headlamp:
             href: https://headlamp.{{HOMEPAGE_VAR_TAILNET}}.ts.net
             icon: headlamp.png

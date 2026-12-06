@@ -21,7 +21,7 @@ spec:
       enableServiceLinks: false
       # Data (~23G) lives on a2 at /home/brian/invokeai (ext4 root, writable).
       # NOT /home/brian/d/InvokeAI — that's a read-only NTFS drive. Pin here and
-      # mount in place (hostPath). Shares a2's 4090 with flux2-klein (+ jupyter),
+      # mount in place (hostPath). Shares a2's 4090 with flux2-klein,
       # same shared-GPU pattern (no exclusive device-plugin claim).
       nodeSelector:
         inference-club.com/box: a2

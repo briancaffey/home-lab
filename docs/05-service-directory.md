@@ -89,7 +89,6 @@ run `mkcert -install` once per client to trust the CA).
 | Kube Ops View | Live node→pod resource map (bin-packing aid) | https://kube-ops-view.lan/ |
 | Open WebUI | Chat UI for local LLMs (via LiteLLM) | https://openwebui.lan/ |
 | Grafana | Dashboards (also NodePort 30030) | https://grafana.lan/ |
-| Jupyter | GPU JupyterLab (a2) | https://jupyter.lan/ |
 | InvokeAI | Image generation (a2) | https://invokeai.lan/ |
 | Jellyfin | Media server (a2, NVENC) | https://jellyfin.lan/ |
 | Immich | Photos & video, CLIP semantic search + faces (a2) | https://immich.lan/ · app → `http://192.168.5.96:30283` |

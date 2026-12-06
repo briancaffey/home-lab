@@ -69,7 +69,7 @@ and **hn.fm** (`hnfm.lan`), a Hacker News radio station with AI voices and
 generated video.
 
 ### Dev & data platform
-Forgejo, Harbor, Argo CD, code-server, JupyterLab, InvokeAI, **Dagster**
+Forgejo, Harbor, Argo CD, code-server, InvokeAI, **Dagster**
 pipelines, n8n, IT-Tools, plus shared Postgres, Redis, Qdrant, Milvus and RustFS.
 
 ### Watching the cluster
