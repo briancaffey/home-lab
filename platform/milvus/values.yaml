@@ -47,6 +47,10 @@ standalone:
 etcd:
   enabled: true
   replicaCount: 1
+  # chart 5.0.35 pins 3.5.25-r1 (6 criticals: old grpc + Go stdlib); same 3.5 line
+  image:
+    repository: milvusdb/etcd
+    tag: 3.5.36-r1
   nodeSelector:
     inference-club.com/box: a2
   persistence:

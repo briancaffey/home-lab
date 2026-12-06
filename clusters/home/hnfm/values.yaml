@@ -69,3 +69,5 @@ club:
 
 flower:
   enabled: true         # https://hnfm.lan/flower
+  # chart default 2.0.1 sits on Alpine 3.18 (3 criticals); 2.2.0 = 2026-11 build
+  image: mher/flower:2.2.0
