@@ -1150,6 +1150,10 @@ kind: Application
 metadata:
   name: home-longhorn
   namespace: argocd
+  # cascade: deleting this Application deletes Longhorn's objects too, after
+  # the chart's PreDelete uninstall job (parking, home-lab#163)
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   sources:
