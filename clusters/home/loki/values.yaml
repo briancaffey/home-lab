@@ -5,10 +5,34 @@ loki:
   persistence:
     enabled: true
     size: 10Gi
-    # uses the default `local-path` StorageClass
+    # uses the default `local-path` StorageClass (which does NOT enforce the
+    # size: by 2026-12-05 the chunks dir had grown to 20 GB with no retention)
+  config:
+    # Keep 14 days. The compactor marks expired chunks and deletes them
+    # after retention_delete_delay (boltdb-shipper retention, Loki 2.6).
+    compactor:
+      retention_enabled: true
+      retention_delete_delay: 2h
+      compaction_interval: 10m
+      retention_delete_worker_count: 150
+    limits_config:
+      retention_period: 336h
 
 promtail:
   enabled: true
+  config:
+    snippets:
+      pipelineStages:
+        - cri: {}
+        # Tetragon events carry a ~6.3 KB top-level node_labels map (NFD /
+        # GPU feature labels) -- ~80% of every line. Cut it before it reaches
+        # Loki; node_name stays. See clusters/home/tetragon/values.yaml.
+        - match:
+            selector: '{namespace="tetragon", container="export-stdout"}'
+            stages:
+              - replace:
+                  expression: '(,\s*"node_labels":\{[^}]*\})'
+                  replace: ''
 
 grafana:
   enabled: false
