@@ -11,7 +11,10 @@ driver `scripts/hermes-report.sh`) with the least access that works:
 | The Mac | Not reachable from the cluster: shown as "not probed" in Hermes runs. |
 
 Files here: `id_ed25519.pub` (public key), `ssh_config` + `known_hosts`
-(mounted at `/root/.ssh/`, host keys verified against the Mac's).
+(mounted at `/etc/ssh/ssh_config.d/health-probe.conf` and
+`/etc/health-probe-ssh/`, host keys verified against the Mac's). Hermes's
+tools run as uid 10000, not root: test access with
+`kubectl exec … -- su hermes -s /bin/sh -c 'ssh x1 probe | head -c 80'`.
 
 The private key is only in the in-cluster Secret `hermes/hermes-health-probe`
 (mounted at `/etc/health-probe`). To rotate: generate a new pair, replace

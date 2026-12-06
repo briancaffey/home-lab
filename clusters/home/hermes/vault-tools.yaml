@@ -24,6 +24,10 @@ data:
 
     CRED_DIR=/etc/vault-bot
     export BITWARDENCLI_APPDATA_DIR=/opt/data/.bw
+    # /opt/data/.bw is a symlink into /tmp (vault cache stays off the PVC);
+    # /tmp is empty after every pod restart, and bw crashes (EEXIST) on a
+    # dangling link, so recreate the target first.
+    [ -L "$BITWARDENCLI_APPDATA_DIR" ] && mkdir -p -m 700 "$(readlink "$BITWARDENCLI_APPDATA_DIR")"
     export NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-/etc/mkcert/rootCA.pem}"
     export BW_CLIENTID="$(cat $CRED_DIR/clientid)"
     export BW_CLIENTSECRET="$(cat $CRED_DIR/clientsecret)"

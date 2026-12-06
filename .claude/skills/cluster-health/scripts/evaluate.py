@@ -284,8 +284,19 @@ def eval_linux(name, d, inv, cluster):
             add("C", "medium", name, "tailscale.key-expiry", f"Tailscale node key expires in {left:.0f} days", "", "Re-authenticate or disable key expiry for this node.", "you")
 
     # D ── disk
+    e4 = (d.get("disks") or {}).get("ext4_errors") or {}
     for f in fss:
         slug = f["mount"].strip("/").replace("/", "-") or "root"
+        if f.get("readonly"):
+            err = e4.get(f["mount"], {})
+            add("D", "critical", name, f"disk.{slug}.readonly", f"{f['mount']} has gone read-only",
+                (f"ext4 recorded {err.get('FS Error count')} errors, last at {err.get('Last error time')}. " if err else "")
+                + "Nothing on this filesystem can be written; services fail as they try.",
+                "Reboot with fsck; check the drive's SMART data and plan a replacement.", "you")
+        elif e4.get(f["mount"], {}).get("FS Error count"):
+            err = e4[f["mount"]]
+            add("D", "medium", name, f"disk.{slug}.fs-errors", f"{f['mount']} has recorded filesystem errors",
+                f"{err.get('FS Error count')} errors, last at {err.get('Last error time')}.", "Schedule an fsck at the next reboot.", "claude")
         if f["pct"] >= 95:
             add("D", "critical", name, f"disk.{slug}", f"{f['mount']} is {f['pct']}% full ({gb(f['avail'])} free)", "", "Free space now (see cleanup list).", "claude")
         elif f["pct"] >= 90:
@@ -618,7 +629,11 @@ def main(run):
         f["state"] = "new" if prev and f["id"] not in prev_ids else ("open" if prev else "first-run")
         if f["id"] in tracking:
             f["issue"] = tracking[f["id"]].get("issue")
-    resolved = [f for i, f in prev_ids.items() if i not in {x["id"] for x in findings}] if prev else []
+    # A machine that wasn't probed this time (off, unreachable, skipped) didn't
+    # get its findings fixed: don't count them as resolved.
+    unprobed = {n for n, c in computers.items() if c["facts"].get("unreachable")}
+    resolved = [f for i, f in prev_ids.items()
+                if i not in {x["id"] for x in findings} and f.get("node") not in unprobed] if prev else []
 
     worst = {}
     for f in findings:

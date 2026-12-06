@@ -73,6 +73,18 @@ mkdir -p /opt/data/git && git -C /opt/data/git -c http.sslCAInfo=/etc/mkcert/roo
   consequence and the fix. No finding IDs in prose. No numbers you did not
   see in the findings or raw data.
 
+## Working efficiently (unattended runs have a turn limit)
+
+- In a one-shot or cron run nobody can approve flagged commands, so heredocs,
+  `python3 -c`, `execute_code` and writes to `~/.ssh` are blocked. To analyse
+  JSON, `write_file` a small script to `/opt/data/cache/scratch/` and run it
+  with `python3 <file>`.
+- Trust the driver's summary first; open raw files only for the findings you
+  will put in `do_first`.
+- If `collect` shows most machines `UNREACHABLE` or Prometheus down, the probe
+  itself is broken (key, SSH config, RBAC): stop and report that, do not
+  patch around it.
+
 ## Ground rules
 
 - Read-only. Never change nodes, workloads or git while running the report.

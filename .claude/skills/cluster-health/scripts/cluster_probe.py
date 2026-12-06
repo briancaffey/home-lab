@@ -23,6 +23,8 @@ NOW = time.time()
 REPO = subprocess.run("git rev-parse --show-toplevel", shell=True, capture_output=True,
                       text=True, cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
 FORGEJO = "https://forgejo.lan/api/v1"
+# Running inside a pod (Hermes): kubectl uses the service account, Services by DNS.
+IN_CLUSTER = os.path.exists("/var/run/secrets/kubernetes.io/serviceaccount/token") and bool(os.environ.get("KUBERNETES_SERVICE_HOST"))
 FORGEJO_REPO = "brian/home-lab"
 
 
@@ -42,8 +44,11 @@ def kc(*args, timeout=90):
     """kubectl with fallback to the control-plane node over ssh."""
     global _MODE
     if _MODE is None:
-        code, _ = run(["kubectl", "get", "--raw", "/version", "--request-timeout=6s"], 12)
-        _MODE = "local" if code == 0 else "ssh"
+        if IN_CLUSTER:
+            _MODE = "local"  # in-cluster kubectl breaks on --request-timeout; just use it
+        else:
+            code, _ = run(["kubectl", "get", "--raw", "/version", "--request-timeout=6s"], 12)
+            _MODE = "local" if code == 0 else "ssh"
     if _MODE == "local":
         code, out = run(["kubectl", *args], timeout)
     else:
@@ -61,6 +66,13 @@ def kj(*args, timeout=120):
 
 
 def svc_proxy(ns, svc, port, path):
+    if IN_CLUSTER:
+        # Pods reach Services directly; Hermes's RBAC has no services/proxy.
+        code, out = run(["curl", "-s", "-m", "20", f"http://{svc}.{ns}.svc.cluster.local:{port}{path}"], 25)
+        try:
+            return json.loads(out)
+        except Exception:
+            return None
     out = kc("get", "--raw", f"/api/v1/namespaces/{ns}/services/{svc}:{port}/proxy{path}")
     try:
         return json.loads(out)

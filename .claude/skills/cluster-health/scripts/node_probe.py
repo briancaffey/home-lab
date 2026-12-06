@@ -241,6 +241,19 @@ def disks():
         for f in fs:
             if f["dev"] == p[0] and p[4].rstrip("%").isdigit():
                 f["inode_pct"] = int(p[4].rstrip("%"))
+    # Mount options: ext4 flips a filesystem to (emergency) read-only after an
+    # I/O error, and the node keeps looking healthy to Kubernetes.
+    for l in sh("findmnt -rn -o TARGET,OPTIONS 2>/dev/null").splitlines():
+        p = l.split(None, 1)
+        for f in fs:
+            if len(p) == 2 and f["mount"] == p[0]:
+                f["readonly"] = "ro" in p[1].split(",") or "emergency_ro" in p[1]
+    ext4_err = {}
+    for f in fs:
+        if f["type"] == "ext4":
+            out = sh(f"dumpe2fs -h {f['dev']} 2>/dev/null | grep -E '^(FS Error count|Last error time):'", 15)
+            if out:
+                ext4_err[f["mount"]] = dict(x.split(":", 1) for x in out.splitlines() if ":" in x)
     smart = []
     if have("smartctl"):
         for l in sh("lsblk -dn -o NAME,TYPE,SIZE,ROTA,MODEL 2>/dev/null").splitlines():
@@ -269,7 +282,8 @@ def disks():
                 "offline_uncorrectable": attrs.get("Offline_Uncorrectable"),
                 "crc_errors": attrs.get("UDMA_CRC_Error_Count"),
             })
-    return {"filesystems": fs, "smart": smart, "smartctl_present": have("smartctl")}
+    return {"filesystems": fs, "smart": smart, "smartctl_present": have("smartctl"),
+            "ext4_errors": {m: {k.strip(): v.strip() for k, v in e.items()} for m, e in ext4_err.items()}}
 
 
 # ── temperatures & GPU ─────────────────────────────────────────────────────
