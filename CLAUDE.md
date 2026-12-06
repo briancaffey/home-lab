@@ -113,12 +113,15 @@ a2, spark and blade are often offline on purpose (alerts wait 24 h for them; alw
 - **`local-path`** (node-local disk) only. PVCs are therefore **pinned to a node**
   via `nodeSelector` (e.g. Grafana/Prometheus on a3). No mobility, no redundancy.
   On **a3** the local-path dir is a bind mount from the SSD (`/opt/k3s-storage`);
-  three bulk PVs (platform MinIO, audiobookshelf media, langfuse S3) bind back
-  to the HDD (`storage.hdd/`). New bulk PVs on a3 need the same treatment or
+  four bulk PVs (platform MinIO, audiobookshelf media, langfuse S3, dia-models-a3)
+  bind back to the HDD (`storage.hdd/`). Add the bind while NO pod mounts the PV
+  (cordon a3 + delete the pod): a kubelet unmount propagates and tears it down. New bulk PVs on a3 need the same treatment or
   they land on the 228 GB SSD next to the cluster DB — see docs/22 addendum.
-- **No replicated storage and no NAS yet.** Free disk: a2 ~527 GB, a3 ~75 GB,
-  a1 ~49 GB (small). Longhorn (2-replica on a2+a3 to start) is the planned next
-  step for redundancy/mobility — see the bin-packing goal.
+- **No replicated storage and no NAS.** Free disk: a2 ~527 GB, a3 ~75 GB,
+  a1 ~49 GB (small). Longhorn was tried (2026-07) and **PARKED 2026-12-05**
+  (#163): it served one re-downloadable volume. Revive from
+  `clusters/home/longhorn/` (README + `argocd-application.parked.yaml`) when
+  there is real data to replicate.
 
 ## Secrets & privacy (PUBLIC repo)
 - **Never commit secrets or personal/sensitive data.** No passwords, tokens, API
@@ -144,12 +147,9 @@ a2, spark and blade are often offline on purpose (alerts wait 24 h for them; alw
 - **`kubectl kustomize --enable-helm` is broken with Helm v4** (it calls the v3
   `helm version -c`). Use the **standalone `kustomize` v5** binary instead.
 - **There are NO helm-CLI releases anymore** (since 2026-07-07). Everything
-  that was helm-CLI (homepage, netdata, longhorn) is an **Argo CD multi-source
-  Application** — edit values in git and push; `helm upgrade` anywhere is
-  WRONG and helm's bookkeeping secrets are gone. Longhorn is the most
-  protected app: selfHeal off, chart bumps gated behind Renovate dashboard
-  approval (`storage-ceremony` label), node membership/disk placement in
-  `scripts/longhorn-nodes.sh`. Homepage's tailnet bits arrive via the
+  that was helm-CLI (homepage, netdata, loki) is an **Argo CD Application**
+  (Loki adopted 2026-12-05 as `home-loki`, 14-day retention) — edit values in
+  git and push; `helm upgrade` anywhere is WRONG. Homepage's tailnet bits arrive via the
   out-of-band `homepage-tailnet` Secret ({{HOMEPAGE_VAR_TAILNET}} placeholders
   in committed values); the tailnet name is in Vaultwarden (`tailnet-name`).
 - **Homepage host validation:** any host serving Homepage must be in
