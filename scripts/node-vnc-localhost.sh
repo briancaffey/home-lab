@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # node-vnc-localhost.sh — VNC on a node listens on localhost only.
 #
-# a3 and spark mirror the physical console with x11vnc (wrappers
-# /usr/local/bin/x11vnc-console on a3, /usr/local/bin/x11vnc-seat0 on spark).
+# spark mirrors the physical console with x11vnc (wrapper
+# /usr/local/bin/x11vnc-seat0; a3's x11vnc-console was removed 2026-12-05).
 # By default x11vnc listens on every interface, so the desktop was one VNC
 # password away from anything on the LAN. This adds `-localhost` to whichever
 # wrapper exists and restarts its service; TigerVNC configs (docs/07) get
 # `localhost=yes` too, in case a virtual desktop is started again.
 #
 # Connect through an SSH tunnel instead (keys only, see node-ssh-keyonly.sh):
-#   ssh -N -L 5900:localhost:5900 a3     then open vnc://localhost:5900
+#   ssh -N -L 5900:localhost:5900 spark  then open vnc://localhost:5900
 #
 # Safe to re-run. Usage (from the Mac):
 #   ssh <node> 'sudo bash -s' < scripts/node-vnc-localhost.sh
