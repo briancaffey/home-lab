@@ -20,7 +20,10 @@ metadata:
   labels:
     app: acestep
 spec:
-  replicas: 1
+  # PARKED 2026-12-06: held ~24 GB of spark's unified memory (17 GB GPU +
+  # 7 GB RAM) around the clock and kept NodeMemoryPressure firing. Set back
+  # to 1 to bring music generation back (club catalog lists it as parked).
+  replicas: 0
   strategy:
     type: Recreate # single GPU resource on spark
   selector:
