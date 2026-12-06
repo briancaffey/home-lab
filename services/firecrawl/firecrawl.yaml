@@ -86,8 +86,10 @@ spec:
           resources:
             requests: { cpu: 100m, memory: 256Mi }
             limits: { memory: 1Gi }
+          # TCP check on AMQP: `rabbitmq-diagnostics` booted a whole Erlang VM
+          # every 10s (~250m CPU at idle, ~8.6k process starts/day in Tetragon).
           readinessProbe:
-            exec: { command: ["rabbitmq-diagnostics", "-q", "check_running"] }
+            tcpSocket: { port: 5672 }
             initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 5
