@@ -48,10 +48,14 @@ spec:
               value: "1800"
             - name: MAX_NUM_SEQS
               value: "4"
+            # 128K (was 262144) — Hermes needs ~64K; frees KV-cache budget so
+            # GPU_MEM_UTIL can drop (2026-12-05, spark had 2 GB free).
             - name: MAX_MODEL_LEN
-              value: "262144"
+              value: "131072"
+            # 0.65 (was 0.70): at 0.70 the KV cache was 11.4 GiB / 475,809
+            # tokens; at 0.65 it is ~5.3 GiB / ~220K tokens (1.7x a 128K request).
             - name: GPU_MEM_UTIL
-              value: "0.70"
+              value: "0.65"
           args:
             - |
               vllm serve --model Qwen/Qwen4-35B-A3B-FP8 \
