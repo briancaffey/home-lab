@@ -44,6 +44,7 @@ configMapGenerator:
       - dashboards/speedtest.json
       - dashboards/gpu-vram.json
       - dashboards/gpu-fleet.json
+      - dashboards/tetragon.json
 
 secretGenerator:
   - name: grafana-admin

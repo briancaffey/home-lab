@@ -32,6 +32,10 @@ EXPECTED_PORTS = {("tcp", 22), ("tcp", 9100), ("tcp", 10250), ("tcp", 6443),
                   ("udp", 8472), ("udp", 41641), ("udp", 5353), ("udp", 68)}
 EXPECTED_PROCS = {"avahi-daemon", "netflow-plugin", "tailscaled", "node_exporter",
                   "k3s-server", "k3s-agent", "sshd", "dhclient", "systemd-resolve", "chronyd"}
+# (process, port) pairs that are expected only on that exact port.
+# tetragon (hostNetwork DaemonSet): 2112 = Prometheus metrics (scraped by the
+# `tetragon` job), 6789 = health probe. Read-only; kept on purpose (2026-12-05).
+EXPECTED_PROC_PORTS = {("tetragon", 2112), ("tetragon", 6789)}
 
 findings = []
 
@@ -230,7 +234,7 @@ def eval_linux(name, d, inv, cluster):
     vnc, smb, dockerp, other = [], [], [], []
     for l in s.get("listening", []):
         key = (l["proto"], l["port"])
-        if key in EXPECTED_PORTS or l["proc"] in EXPECTED_PROCS:
+        if key in EXPECTED_PORTS or l["proc"] in EXPECTED_PROCS or (l["proc"], l["port"]) in EXPECTED_PROC_PORTS:
             continue
         if public and key in {("tcp", 80), ("tcp", 443)}:
             continue
