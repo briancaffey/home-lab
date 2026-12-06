@@ -32,6 +32,41 @@ parent:
 # child DaemonSet runs on all nodes (incl. arm64 spark) and streams to the parent.
 child:
   enabled: true
+  # Noise cut (2026-12-05, Tetragon showed netdata as the top process source):
+  # - tc plugin off: it ran `tc` every second per interface (~1M execs/day)
+  # - collect every 5s instead of 1s (also for kubelet/kube-proxy scrapes)
+  # The rest of netdata.conf is the chart default.
+  configs:
+    netdata:
+      data: |
+        [db]
+          mode = ram
+          update every = 5
+        [web]
+          bind to = localhost:19999
+        [health]
+          enabled = no
+        [ml]
+          enabled = no
+        [plugins]
+          tc = no
+    kubelet:
+      data: |
+        update_every: 5
+        autodetection_retry: 0
+        jobs:
+          - name: local
+            url: http://127.0.0.1:10255/metrics
+          - name: local
+            url: https://localhost:10250/metrics
+            tls_skip_verify: yes
+    kubeproxy:
+      data: |
+        update_every: 5
+        autodetection_retry: 0
+        jobs:
+          - name: local
+            url: http://127.0.0.1:10249/metrics
 
 k8sState:
   enabled: true

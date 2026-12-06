@@ -39,6 +39,9 @@ scrape_configs:
   # dcgm can't read the unified framebuffer. The `node` label is set by the
   # exporter itself (from spec.nodeName), so targets here carry none.
   - job_name: gpu-vram
+    # 60s: every scrape runs nvidia-smi 3x on each GPU node; per-pod VRAM
+    # changes slowly (the inference-club agents also poll /vram every 30s).
+    scrape_interval: 60s
     metrics_path: /metrics
     static_configs:
       - targets:
