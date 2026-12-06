@@ -12,6 +12,12 @@ tika:
 websocket:
   enabled: false
 
+# Pinned to a3 (2026-12-06): it had landed on spark, the memory-starved GB10
+# that runs the model slot. Its local-path PVC was recreated on a3 and the
+# data (webui.db, uploads, vector_db) restored; the model cache re-downloads.
+nodeSelector:
+  inference-club.com/box: a3
+
 persistence:
   enabled: true
   size: 5Gi
