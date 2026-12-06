@@ -24,6 +24,19 @@ trivy:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 2Gi }
   timeout: 15m0s
+  # Drop kernel CVEs matched against `linux-libc-dev` (kernel *headers* that
+  # build-essential pulls into fat Ubuntu images: invokeai, renovate). A
+  # container runs the host's kernel, never this package's, so these are
+  # pure noise — 91 of 507 criticals on 2026-12-05, none with a fix.
+  # Host kernels are tracked by the node checks, not here.
+  ignorePolicy: |
+    package trivy
+
+    import rego.v1
+
+    default ignore := false
+
+    ignore if input.PkgName == "linux-libc-dev"
   # Scan-job pods don't trust the mkcert CA that signs harbor.lan's TLS, so
   # scanning our self-built harbor.lan/apps/* images failed with
   # "x509: certificate signed by unknown authority" → BackoffLimitExceeded.
