@@ -83,7 +83,7 @@ spec:
       volumes:
         - name: models
           persistentVolumeClaim:
-            claimName: dia-models
+            claimName: dia-models-a3
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -147,7 +147,7 @@ spec:
       volumes:
         - name: models
           persistentVolumeClaim:
-            claimName: dia-models
+            claimName: dia-models-a3
 ---
 # Discovery: type=tts + features=voice-cloning routes /v1/voice/generations
 # here (the agent indexes a voice-cloning tts service under a synthetic "voice"

@@ -28,7 +28,7 @@ spec:
     spec:
       restartPolicy: OnFailure
       nodeSelector:
-        inference-club.com/box: a2
+        inference-club.com/box: a3
       containers:
         - name: fetch
           image: python:3.15-slim
@@ -49,4 +49,4 @@ spec:
       volumes:
         - name: models
           persistentVolumeClaim:
-            claimName: dia-models
+            claimName: dia-models-a3
