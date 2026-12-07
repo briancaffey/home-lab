@@ -139,6 +139,11 @@ off the bottom instead of flowing to a fourth page. If a page is clipped,
 shorten the narrative first, then lower the per-group row caps in
 `page_groups()`.
 
+Before judging, skim `ops-log.md` in the reports repo (hands-on changes
+outside git) and recent `git log`: a finding whose cause was just fixed
+ranks as "watch", not "do first". Hermes runs the same report with
+`scripts/hermes-report.sh`, which prints that context for it.
+
 ## Publishing and reporting back
 
 `publish.sh` refuses to run if anything credential-shaped or a tailnet name is

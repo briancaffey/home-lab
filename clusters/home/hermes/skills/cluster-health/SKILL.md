@@ -33,11 +33,13 @@ mkdir -p /opt/data/git && git -C /opt/data/git -c http.sslCAInfo=/etc/mkcert/roo
 1. **Collect and grade** (about 2 minutes):
    `bash $D collect`
    It prints the run directory, the finding counts, every critical/high/medium
-   finding with its evidence, and what was resolved since the previous run.
+   finding with its evidence, and what was resolved since the previous run,
+   then a **CONTEXT** block (see "Using the context" below).
    - A machine marked `UNREACHABLE` is itself a finding unless it is a2
      (dual-boot, often in Windows) or blade (laptop, often off).
    - `m1: skipped` is expected: the Mac can't be probed from the cluster.
-2. **Check the important findings against the raw data** before writing.
+2. **Read the CONTEXT block, then check the important findings against the
+   raw data** before writing.
    Raw files: `<run>/raw/<machine>.json`, `<run>/raw/cluster.json`; graded:
    `<run>/findings.json`. Look for causes shared by several findings (one
    WiFi link behind link flaps + NotReady + unclean shutdowns: one fix, not
@@ -72,6 +74,30 @@ mkdir -p /opt/data/git && git -C /opt/data/git -c http.sslCAInfo=/etc/mkcert/roo
 - Write for someone reading on a phone: full sentences, machine names, the
   consequence and the fix. No finding IDs in prose. No numbers you did not
   see in the findings or raw data.
+
+## Using the context
+
+The findings are a snapshot; the CONTEXT block is what Brian already knows.
+A good report connects the two:
+
+- **Recent changes explain findings.** If the ops log or a commit from the
+  last few days already addressed a finding's cause (a model was parked, a
+  limit lowered, a node rebooted on purpose), say so and rank it as "watch",
+  not "do first". Check the finding's own timestamp against the change.
+- **Known constraints are not news.** Long-standing, accepted conditions in
+  CLAUDE.md (a3 on WiFi, a2/blade/spark often off, a1 and t430 sharing the
+  Netgear path) belong in `do_first` only if they got worse or caused
+  something this run. Use them to explain causes: if a1 and t430 both show
+  network trouble, suspect the shared Netgear/switch before a NIC.
+- **Open health issues:** if a finding already has a Forgejo issue, mention
+  the number rather than presenting it as newly discovered.
+- **Previous report:** the lead says what changed since it, by its date.
+  Never describe runs that aren't listed there.
+- **Numbers:** copy counts from "Exact numbers"; never recount by hand. Only
+  state a duration if both timestamps appear in the data.
+- **Headline:** proportionate. Two unclean shutdowns in 30 days is "a1 had
+  two unclean shutdowns", not "a1 is crashing". If you don't know a cause,
+  say it is unknown rather than guessing one.
 
 ## Working efficiently (unattended runs have a turn limit)
 

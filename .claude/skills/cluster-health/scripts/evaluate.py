@@ -232,8 +232,12 @@ def eval_linux(name, d, inv, cluster):
         add("C", "medium", name, "firewall.none", "No host firewall on an internet-facing box",
             "Only what happens to be listening is protecting it.", "ufw default deny incoming; allow 22, 80, 443.", "claude")
     vnc, smb, dockerp, other = [], [], [], []
+    # inventory `expect` can name known listeners for this machine: port:8025
+    known = {int(x[5:]) for x in expect.split(",") if x.startswith("port:") and x[5:].isdigit()}
     for l in s.get("listening", []):
         key = (l["proto"], l["port"])
+        if l["port"] in known:
+            continue
         if key in EXPECTED_PORTS or l["proc"] in EXPECTED_PROCS or (l["proc"], l["port"]) in EXPECTED_PROC_PORTS:
             continue
         if public and key in {("tcp", 80), ("tcp", 443)}:

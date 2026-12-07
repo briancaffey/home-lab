@@ -133,7 +133,12 @@ on which machines), the before and after values from the probe, and anything
 left over. If only part of an issue is fixed, comment with `track.py note`
 and leave it open.
 
-Commit `tracking.json` in the reports repo when you are done
+For every change git won't show (SSH work on a node, a live `kubectl scale`,
+a reboot, a hardware swap), append one line to `ops-log.md` in the reports
+repo: `- YYYY-MM-DD HH:MM · machine · what and why` (UTC). Hermes reads it
+when it writes a report, so it can tell a fresh fix from a live problem.
+
+Commit `tracking.json` and `ops-log.md` in the reports repo when you are done
 (`git -C ~/git/cluster-health-reports commit -am "tracking" && git -C … push`).
 
 ## 6. Report back

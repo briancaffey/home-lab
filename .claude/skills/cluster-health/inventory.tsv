@@ -5,8 +5,10 @@
 #   wifi-ok    WiFi is the accepted uplink (laptops); otherwise WiFi is a finding
 #   dual-boot  being offline is normal (boots into Windows for gaming)
 #   public     has a public IP: firewall + fail2ban are mandatory
+#   port:N     a known LAN listener on this machine (not "unexpected"):
+#              a2 port:8025 = LTX-2.5 video server (uvicorn, host venv)
 a1	a1	gpu-workstation	agent	gpu
-a2	a2	gpu-workstation	agent	gpu,dual-boot
+a2	a2	gpu-workstation	agent	gpu,dual-boot,port:8025
 a3	a3	gpu-workstation	control-plane	gpu
 spark	spark	dgx-spark	agent	gpu
 blade	blade	laptop	agent	gpu,wifi-ok

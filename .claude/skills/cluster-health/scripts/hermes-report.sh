@@ -58,6 +58,7 @@ if isinstance(f, dict):
     print("counts:", f.get("counts")); print("previous run:", f.get("previous_run"))
     print("resolved since previous:", f.get("resolved_since_previous", [])[:15])
 EOF
+    python3 "$S/hermes_context.py" "$RUN" "$HOMELAB"
     ;;
   render)
     RUN=$(cat "$LAST")
