@@ -74,7 +74,7 @@ dagster-user-deployments:
     - name: pipelines
       image:
         repository: harbor.lan/apps/dagster-pipelines
-        tag: "644e4194049d" # bumped to the CI commit SHA to promote a build
+        tag: "bf13e32761fa-r20261211" # bumped to the CI commit SHA to promote a build
         pullPolicy: IfNotPresent
       dagsterApiGrpcArgs:
         - "--module-name"
