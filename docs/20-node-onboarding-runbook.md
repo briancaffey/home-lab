@@ -107,7 +107,7 @@ ssh brian@<ip> "sudo bash -s" < scripts/trust-lan-ca.sh
 ssh brian@192.168.5.173 sudo cat /mnt/d/k3s-data/server/node-token
 
 # on the NEW node — pin the version to match the server exactly:
-curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.35.5+k3s1 \
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.3+k3s1 \
   K3S_URL=https://192.168.5.173:6443 K3S_TOKEN='<token>' \
   sh -s - agent --node-label inference-club.com/box=<name>
 ```
@@ -157,7 +157,7 @@ nc -vz <node-tailnet-ip> 22
 ## 9. Post-join verification & guardrails (from your laptop)
 
 ```bash
-kubectl get nodes -o wide                       # <name> Ready, right IP, v1.35.5+k3s1
+kubectl get nodes -o wide                       # <name> Ready, right IP, v1.37.3+k3s1
 kubectl get node <name> -o jsonpath='{.metadata.labels}' | tr , '\n' | grep -E 'box|arch'
 ```
 
@@ -262,7 +262,7 @@ new node automatically the moment it's Ready — no ArgoCD/deploy change needed:
 ```
 server / API : https://192.168.5.173:6443   (a3, sole control plane)
 node token   : a3:/mnt/d/k3s-data/server/node-token   (data-dir was moved off root)
-k3s version  : v1.35.5+k3s1   (pin INSTALL_K3S_VERSION to match)
+k3s version  : v1.37.3+k3s1   (pin INSTALL_K3S_VERSION to match)
 box label    : inference-club.com/box=<hostname>
 prep scripts : scripts/node-{sudoers,powersave,sysctls,lockup-guard,hosts}.sh, trust-lan-ca.sh, k3s-registries.sh
 tailnet      : tailscale up on the host (out of band, §8) — needed for off-LAN reach

@@ -70,12 +70,13 @@ spec:
         # now shadow the image's own on Python 3.14.)
         # kubectl onto the PVC — /opt/data/.local/bin is already on the image's
         # PATH, so terminal tool calls find it with zero container changes.
-        # Pinned to the server version (k3s v1.35.5). Interim until a derived
+        # Pinned to the server version (k3s v1.37.3); a version
+        # change re-downloads it. Interim until a derived
         # image (image/Dockerfile) is pulled from Harbor on x1
         # (TODO(x1-harbor-trust)).
         - name: install-kubectl
           image: nousresearch/hermes-agent:v0.23.6
-          command: ["sh", "-c", "[ -x /opt/data/.local/bin/kubectl ] && echo 'kubectl present' || (mkdir -p /opt/data/.local/bin && curl -fsSL -o /opt/data/.local/bin/kubectl https://dl.k8s.io/release/v1.35.5/bin/linux/amd64/kubectl && chmod +x /opt/data/.local/bin/kubectl)"]
+          command: ["sh", "-c", "/opt/data/.local/bin/kubectl version --client 2>/dev/null | grep -q v1.37.3 && echo 'kubectl present' || (mkdir -p /opt/data/.local/bin && curl -fsSL -o /opt/data/.local/bin/kubectl https://dl.k8s.io/release/v1.37.3/bin/linux/amd64/kubectl && chmod +x /opt/data/.local/bin/kubectl)"]
           volumeMounts:
             - { name: data, mountPath: /opt/data }
         # Bitwarden CLI onto the PVC (same story as kubectl above) + the

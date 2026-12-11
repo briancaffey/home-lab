@@ -59,7 +59,7 @@ spec:
         runAsUser: 65532
       containers:
         - name: kubectl-proxy
-          image: registry.k8s.io/kubectl:v1.35.5
+          image: registry.k8s.io/kubectl:v1.37.3
           args: ["proxy", "--address=0.0.0.0", "--port=8001", "--accept-hosts=^.*$"]
           ports:
             - { name: http, containerPort: 8001 }

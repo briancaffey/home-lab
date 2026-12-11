@@ -54,8 +54,10 @@ CFG
 fi
 
 # kubectl talks to the kube-api helper (plain HTTP, no token in the sandbox).
-if [ ! -x /sandbox/.local/bin/kubectl ]; then
-  curl -fsSL -o /sandbox/.local/bin/kubectl.tmp https://dl.k8s.io/release/v1.35.5/bin/linux/amd64/kubectl \
+# Re-downloads when the pinned version changes (keep it at the server version).
+KUBECTL_VERSION=v1.37.3
+if ! /sandbox/.local/bin/kubectl version --client 2>/dev/null | grep -q "$KUBECTL_VERSION"; then
+  curl -fsSL -o /sandbox/.local/bin/kubectl.tmp https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl \
     && chmod +x /sandbox/.local/bin/kubectl.tmp && mv /sandbox/.local/bin/kubectl.tmp /sandbox/.local/bin/kubectl \
     || echo "WARN: kubectl download failed; continuing without it"
 fi
