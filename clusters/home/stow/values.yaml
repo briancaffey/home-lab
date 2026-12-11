@@ -8,7 +8,7 @@
 image:
   # CI writes this line on every push to stow main (12-char commit SHA).
   # Do not edit by hand: the next build overwrites it.
-  tag: "d348910a0148"
+  tag: "0a2aadf96602-r20261211"
 
 secrets:
   create: false
