@@ -25,7 +25,7 @@ spec:
         kubernetes.io/arch: amd64
       containers:
         - name: rampart
-          image: harbor.lan/apps/rampart:bca5e8703b41
+          image: harbor.lan/apps/rampart:f64e37278035-r20261211
           ports:
             - { name: http, containerPort: 8080 }
           env:
