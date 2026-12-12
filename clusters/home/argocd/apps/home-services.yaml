@@ -261,27 +261,6 @@ spec:
     syncOptions:
       - CreateNamespace=true
 ---
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: home-kube-ops-view
-  namespace: argocd
-spec:
-  project: default
-  source:
-    repoURL: https://forgejo.lan/brian/home-lab.git
-    targetRevision: main
-    path: clusters/home/kube-ops-view
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: kube-ops-view
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
-    syncOptions:
-      - CreateNamespace=true
----
 # First TRUE HELM RELEASE under Argo (the homepage/longhorn class). Three
 # sources: the upstream chart, our values.yaml from git ($values ref), and
 # the .lan ingress file from the same dir. releaseName MUST stay `netdata`

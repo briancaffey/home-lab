@@ -75,7 +75,7 @@ pipelines, n8n, IT-Tools, plus shared Postgres, Redis, Qdrant, Milvus and RustFS
 ### Watching the cluster
 Prometheus + Grafana (with Loki logs and DCGM GPU dashboards), Alertmanager →
 Telegram with a **Karma** board, Gatus uptime checks, Scrutiny (disk health),
-Netdata, Dozzle (logs), Headlamp, kube-ops-view, Tetragon and Trivy, and
+Netdata, Dozzle (logs), Headlamp, Tetragon and Trivy, and
 **[clusterscape](https://github.com/briancaffey/clusterscape)**
 (`clusterscape.lan`), a 3D Three.js explorer of the whole cluster.
 
