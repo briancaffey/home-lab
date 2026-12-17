@@ -18,7 +18,7 @@
 #
 # Discovery: the api Service is labeled inference-club.com/type: scrape, so the
 # agent advertises a `scrape` service and (with the agent's scrape handler) maps
-# {"url":...} → Firecrawl POST /v1/scrape → markdown.
+# {"url":...} → Firecrawl POST /v2/scrape → markdown.
 #
 # Deploy:  kubectl apply -f services/firecrawl/firecrawl.yaml
 ---
@@ -240,7 +240,7 @@ spec:
             # LLM under the hood → the in-cluster vLLM (OpenAI-compatible).
             - { name: OPENAI_BASE_URL, value: http://spark-llm.inference-club.svc.cluster.local:8000/v1 }
             - { name: OPENAI_API_KEY, value: "vllm-local" }  # vLLM ignores auth
-            - { name: MODEL_NAME, value: "qwen3.6-27b" }
+            - { name: MODEL_NAME, value: "qwen4-35b-a3b" }
           # hostPort exposes the scrape API on the node's LAN IP
           # (a3 = 192.168.5.173:3002) so an out-of-cluster agent (e.g. the
           # local dev agent) can reach it, matching how flux/dia/ltx/vllm are
@@ -260,8 +260,8 @@ spec:
             periodSeconds: 15
 ---
 # Discovery: type=scrape → the agent advertises a `scrape` service here. Firecrawl
-# is under /v1 (POST /v1/scrape), so base-path /v1: the agent trims the inbound
-# /v1 and joins this, landing on /v1/scrape.
+# accepts POST /v2/scrape. The agent trims the inbound
+# gateway /v1 and joins the service base path /v2.
 apiVersion: v1
 kind: Service
 metadata:
@@ -272,7 +272,7 @@ metadata:
     inference-club.com/type: scrape
     inference-club.com/engine: other
   annotations:
-    inference-club.com/base-path: /v1
+    inference-club.com/base-path: /v2
     inference-club.com/models: |
       - id: firecrawl
         name: Firecrawl (URL → markdown)
