@@ -278,7 +278,7 @@ spec:
   sources:
     - repoURL: https://netdata.github.io/helmchart/
       chart: netdata
-      targetRevision: 3.7.184
+      targetRevision: 3.7.185
       helm:
         releaseName: netdata
         valueFiles:

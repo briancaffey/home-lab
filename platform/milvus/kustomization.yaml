@@ -22,7 +22,7 @@ resources:
 helmCharts:
   - name: milvus
     repo: https://zilliztech.github.io/milvus-helm/
-    version: 5.0.35
+    version: 5.0.38
     releaseName: milvus
     namespace: milvus
     valuesFile: values.yaml
