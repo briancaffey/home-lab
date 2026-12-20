@@ -112,14 +112,83 @@ network_policies:
     binaries:
       - { path: "/**" }
 
+  # Telemetry (hermes-otel). The plugin exports from the Hermes Python
+  # process, so only Hermes may send. OTLP over HTTP only: the supervisor's
+  # inspected path speaks HTTP/1.1, so OTLP gRPC (4317) does not pass. These
+  # are the same backends the unsandboxed Hermes uses
+  # (clusters/home/hermes/hermes-otel-config.yaml). read-write (not POST-only)
+  # because the plugin's dashboard tab also reads traces back.
+  telemetry:
+    name: telemetry
+    endpoints:
+      - host: phoenix-svc.observability.svc.cluster.local
+        port: 6006
+        protocol: rest
+        enforcement: enforce
+        access: read-write
+      - host: langfuse-web.observability.svc.cluster.local
+        port: 3000
+        protocol: rest
+        enforcement: enforce
+        access: read-write
+      # W&B Weave (cloud): OTLP ingest only, nothing else on the host.
+      - host: trace.wandb.ai
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow: { method: POST, path: "/otel/v1/traces" }
+    binaries:
+      - { path: "/opt/hermes/**" }
+
+  # Looking at the cluster's own health while debugging: metrics and logs,
+  # read only.
+  cluster_observability:
+    name: cluster-observability
+    endpoints:
+      - host: prometheus.monitoring.svc.cluster.local
+        port: 9090
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+      - host: loki.monitoring.svc.cluster.local
+        port: 3100
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+    binaries:
+      - { path: "/**" }
+
+  # Inference. Every Service in the inference-club namespace (model servers:
+  # LLM, image, video, TTS, ASR) plus the inference.club app, in-cluster and
+  # public. A wildcard host reaches private addresses only through
+  # allowed_ips; 10.43.0.0/16 is the k3s Service range.
+  inference:
+    name: inference
+    endpoints:
+      - host: "*.inference-club.svc.cluster.local"
+        ports: [80, 1234, 8000, 8001, 8015, 8023, 8025, 8080, 8091, 8105, 8491, 8880, 8890, 9000]
+        allowed_ips: ["10.43.0.0/16"]
+      - host: backend.inference-club-web.svc.cluster.local
+        port: 8001
+      - { host: inference.club, port: 443 }
+      - { host: www.inference.club, port: 443 }
+    binaries:
+      - { path: "/**" }
+
   # Home services by name. `.lan` hosts use the mkcert CA, which the
   # supervisor does not trust, so their TLS is passed through uninspected
-  # (clients inside the sandbox verify it themselves, or use -k).
+  # (clients inside the sandbox verify it themselves, or use -k). Deliberately
+  # absent: vault.lan, argocd.lan, harbor.lan, pihole.lan, backups.lan.
   home_services:
     name: home-services
     endpoints:
       - { host: forgejo.lan, port: 443, tls: skip }
       - { host: club.lan, port: 443, tls: skip }
+      - { host: phoenix.lan, port: 443, tls: skip }
+      - { host: langfuse.lan, port: 443, tls: skip }
+      - { host: grafana.lan, port: 443, tls: skip }
+      - { host: docs.lan, port: 443, tls: skip }
       # Filing deliverables: Paperless accepts uploads at /api/documents/post_document/.
       - host: paperless-webserver.paperless.svc.cluster.local
         port: 80
