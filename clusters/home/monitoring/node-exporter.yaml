@@ -16,6 +16,13 @@ metadata:
 spec:
   selector:
     matchLabels: { app: node-exporter }
+  # Default is one-at-a-time, and a pod on an offline node (t430, or a2 / spark /
+  # blade when they are off) uses up that one slot forever: the rollout then
+  # never reaches the live nodes (2026-12-20). The exporter is stateless and
+  # restarts in seconds, so update every node at once.
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: "100%" }
   template:
     metadata:
       labels: { app: node-exporter }
