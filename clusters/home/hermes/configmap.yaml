@@ -42,5 +42,16 @@ data:
       enabled:
         - hermes_otel
 
+    # Webapp (Hermes Desktop in a browser) on the gateway. Also enforced on
+    # every boot by the enable-webapp initContainer (deployment.yaml).
+    webapp:
+      enabled: true
+      host: 0.0.0.0
+      port: 9119
+      public_url: "https://hermes.lan"
+    dashboard:
+      trusted_proxies:
+        - "10.42.0.0/16"
+
     skills:
       write_approval: false

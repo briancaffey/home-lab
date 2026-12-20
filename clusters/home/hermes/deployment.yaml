@@ -1,7 +1,10 @@
-# Hermes Agent (Nous Research) — one container runs BOTH the gateway (OpenAI-
-# compatible API, :8642) and the dashboard (:9119): the image's s6-overlay
-# supervises the gateway service, and HERMES_DASHBOARD=1 turns on the
-# supervised dashboard service (binds 0.0.0.0:9119 by default in-container).
+# Hermes Agent (Nous Research) 1.0 — one container, one supervised gateway
+# (s6-overlay) serving BOTH the OpenAI-compatible API (:8642) and the Webapp
+# (Hermes Desktop in a browser, :9119). The standalone dashboard
+# (HERMES_DASHBOARD=1) is deprecated upstream; the Webapp took over its
+# address, following docs "Docker -> Moving a dashboard backend to the
+# gateway", so https://hermes.lan/ and the Service port did not change.
+# The Webapp is switched on in config.yaml (initContainer enable-webapp).
 #
 # The container must START as root: the s6 stage2 hook chowns /opt/data,
 # seeds config, then drops every service to the internal `hermes` user
@@ -64,6 +67,35 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /opt/data }
             - { name: seed, mountPath: /seed }
+        # Webapp (Hermes Desktop in a browser), served by the gateway. The live
+        # config.yaml is on the PVC and Hermes owns it, so these keys are
+        # merged in on every boot (idempotent) rather than only seeded:
+        #   webapp.host 0.0.0.0     - reachable from Traefik (sign-in gate on;
+        #                             the HERMES_DASHBOARD_BASIC_AUTH_* env
+        #                             vars below satisfy it)
+        #   webapp.port 9119        - the old dashboard's port, so Service and
+        #                             Ingress are unchanged
+        #   webapp.public_url       - Traefik terminates TLS; without this the
+        #                             Webapp builds http:// links and cookies
+        #   dashboard.trusted_proxies - X-Forwarded-* is honoured only from
+        #                             the pod network (Traefik's pods)
+        - name: enable-webapp
+          image: nousresearch/hermes-agent:v1.0.7
+          command:
+            - /opt/hermes/.venv/bin/python
+            - -c
+            - |
+              import yaml
+              path = "/opt/data/config.yaml"
+              cfg = yaml.safe_load(open(path)) or {}
+              cfg.setdefault("webapp", {}).update(
+                  enabled=True, host="0.0.0.0", port=9119,
+                  public_url="https://hermes.lan")
+              cfg.setdefault("dashboard", {})["trusted_proxies"] = ["10.42.0.0/16"]
+              yaml.safe_dump(cfg, open(path, "w"), sort_keys=False)
+              print("webapp:", cfg["webapp"])
+          volumeMounts:
+            - { name: data, mountPath: /opt/data }
         # (OpenTelemetry for hermes-otel is bundled in the upstream image since
         # v0.23 — the old install-otel-libs initContainer + PYTHONPATH=
         # /opt/data/otel-libs workaround is gone; those 3.13-built libs would
@@ -75,7 +107,7 @@ spec:
         # image (image/Dockerfile) is pulled from Harbor on x1
         # (TODO(x1-harbor-trust)).
         - name: install-kubectl
-          image: nousresearch/hermes-agent:v0.23.6
+          image: nousresearch/hermes-agent:v1.0.7
           command: ["sh", "-c", "/opt/data/.local/bin/kubectl version --client 2>/dev/null | grep -q v1.37.3 && echo 'kubectl present' || (mkdir -p /opt/data/.local/bin && curl -fsSL -o /opt/data/.local/bin/kubectl https://dl.k8s.io/release/v1.37.3/bin/linux/amd64/kubectl && chmod +x /opt/data/.local/bin/kubectl)"]
           volumeMounts:
             - { name: data, mountPath: /opt/data }
@@ -85,7 +117,7 @@ spec:
         # bw (a ~100 MB pkg'd Node binary, no unzip in image → python zipfile)
         # only downloads once. TODO(x1-harbor-trust): fold into image/Dockerfile.
         - name: install-vault-tools
-          image: nousresearch/hermes-agent:v0.23.6
+          image: nousresearch/hermes-agent:v1.0.7
           command:
             - sh
             - -c
@@ -110,7 +142,7 @@ spec:
         # refresh each boot so plugin updates deploy on restart. The release
         # declares requires_hermes >=0.21 (image is v0.23.0, OTel bundled).
         - name: install-hermes-otel
-          image: nousresearch/hermes-agent:v0.23.6
+          image: nousresearch/hermes-agent:v1.0.7
           command:
             - sh
             - -c
@@ -156,12 +188,12 @@ spec:
             - { name: data, mountPath: /opt/data }
       containers:
         - name: hermes
-          image: nousresearch/hermes-agent:v0.23.6
+          image: nousresearch/hermes-agent:v1.0.7
           # Keep the image ENTRYPOINT (/init = s6 PID 1); this is the CMD.
           args: ["gateway", "run"]
           ports:
             - { name: api, containerPort: 8642 }
-            - { name: dashboard, containerPort: 9119 }
+            - { name: webapp, containerPort: 9119 }
           env:
             # HOME on the PVC persists the bw (vault) login cache across restarts.
             - { name: HOME, value: "/opt/data" }
@@ -176,7 +208,6 @@ spec:
             # plugin's env-autodetected Langfuse must hit in-cluster Langfuse,
             # never its cloud.langfuse.com default (full prompt capture).
             - { name: LANGFUSE_BASE_URL, value: "http://langfuse-web.observability.svc.cluster.local:3000" }
-            - { name: HERMES_DASHBOARD, value: "1" }
             # The API server is env-only config (not yet in config.yaml).
             - { name: API_SERVER_ENABLED, value: "true" }
             - { name: API_SERVER_HOST, value: "0.0.0.0" }
@@ -187,8 +218,9 @@ spec:
             - name: LITELLM_API_KEY
               valueFrom:
                 secretKeyRef: { name: hermes-secrets, key: litellm-api-key }
-            # Dashboard auth: non-loopback bind fails closed without a
-            # provider; `basic` activates via these env vars.
+            # Webapp sign-in: a non-loopback bind fails closed without a
+            # provider; `basic` activates via these env vars (the Webapp
+            # reads the same HERMES_DASHBOARD_* names the dashboard did).
             - { name: HERMES_DASHBOARD_BASIC_AUTH_USERNAME, value: "brian" }
             - name: HERMES_DASHBOARD_BASIC_AUTH_PASSWORD
               valueFrom:

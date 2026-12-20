@@ -6,7 +6,8 @@ spec:
   selector:
     app: hermes
   ports:
-    - name: dashboard
+    # Webapp (Hermes Desktop in a browser), served by the gateway
+    - name: webapp
       port: 9119
       targetPort: 9119
     - name: api

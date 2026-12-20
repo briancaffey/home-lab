@@ -1,4 +1,4 @@
-# https://hermes.lan/  → dashboard (9119)
+# https://hermes.lan/  → Webapp, Hermes Desktop in a browser (9119)
 # https://hermes.lan/v1 → OpenAI-compatible API (8642) — bearer-auth'd by
 # API_SERVER_KEY; treat it like root (it executes tools) and keep it LAN-only.
 apiVersion: networking.k8s.io/v1
