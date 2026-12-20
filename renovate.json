@@ -182,6 +182,13 @@
         "docker.io/vllm/vllm-openai"
       ],
       "groupName": "vllm"
+    },
+    {
+      "description": "talking-head Jobs are one-off renders with a hand-pinned environment (Blender on ubuntu 24.04, pytorch 2.1 for a2e); Argo does not deploy them, so base-image bumps there are noise",
+      "matchFileNames": [
+        "services/talking-head/**"
+      ],
+      "enabled": false
     }
   ],
   "argocd": {
