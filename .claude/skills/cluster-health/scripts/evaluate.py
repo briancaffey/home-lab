@@ -360,6 +360,28 @@ def eval_linux(name, d, inv, cluster):
             add("C", "medium", name, "k3s.secrets-plaintext", "Kubernetes Secrets are stored unencrypted in the cluster database",
                 f"The {cp.get('db_bytes', 0) / 1e6:.0f} MB SQLite file (and every backup of it) holds every Secret in plain text.",
                 "k3s secrets-encrypt enable + reencrypt (needs a control-plane restart).", "claude")
+
+    # Coding agents: can work be delegated to this box right now?
+    ag = d.get("agents") or {}
+    if in_cluster and "probe_error" not in ag:
+        claude = ag.get("tools", {}).get("claude", {})
+        facts["claude_code"] = claude.get("version")
+        if not ag.get("reporter"):
+            add("W", "low", name, "agents.no-reporter", "Coding-agent status is not being reported",
+                "No /var/lib/node_exporter/textfile/agents.prom on this node.",
+                f"scripts/node-agent-status.sh {name}", "claude")
+        elif ag.get("age_s", 0) > 1800:
+            add("W", "low", name, "agents.reporter-stale", "Coding-agent status file is stale",
+                f"Last written {ag['age_s'] // 60} min ago (timer runs every 5).",
+                "systemctl --user status agent-status.timer; re-run scripts/node-agent-status.sh.", "claude")
+        elif claude.get("installed") and not claude.get("logged_in"):
+            add("W", "medium", name, "agents.claude-logged-out", "Claude Code is signed out",
+                "claude auth status reports loggedIn=false, so Remote Control and delegated sessions cannot start here.",
+                f"ssh -t {name} .local/bin/claude auth login", "you")
+        elif claude.get("installed") and not ag.get("remote_control_up"):
+            add("W", "low", name, "agents.remote-control-down", "Claude Code Remote Control server is not running",
+                "No long-lived `claude remote-control` process.",
+                "systemctl --user restart claude-rc.service", "claude")
     return facts
 
 
@@ -469,7 +491,14 @@ def eval_cluster(cl, inv):
 
     backups = [c for c in k.get("cronjobs", []) if "backup" in c["name"] and not c["suspended"]]
     stale = [c for c in backups if c["last_success_age_d"] is None or c["last_success_age_d"] > 1.5]
-    if not backups:
+    lost = cl.get("kubectl_failed") or []
+    if lost:
+        add("W", "medium", N, "probe.kubectl-failed", f"{len(lost)} cluster listing(s) failed during the probe",
+            "The API server did not answer: " + "; ".join(lost[:4]) + ". Checks built on them are skipped, not passed.",
+            "Re-run the report; if it repeats, look at a3 load and the k3s database size.", "claude")
+    if any("cronjobs" in x for x in lost):
+        pass  # unknown, not "none": the list call failed
+    elif not backups:
         add("B", "high", N, "backup.none", "No backup CronJobs found", "", "Restore the backup jobs.", "claude")
     elif stale:
         add("B", "high", N, "backup.stale", f"{len(stale)} of {len(backups)} backups have not succeeded in over 36 h",
@@ -490,9 +519,9 @@ def eval_cluster(cl, inv):
             f"{tv['critical']} critical and {tv['high']:,} high CVEs across {tv['reports']} running images",
             f"Worst: {top}. Most clear by bumping to a current tag.", "Upgrade the worst five images (Renovate PRs where they exist).", "claude")
     if e.get("trivy_exposed_secrets"):
-        add("C", "medium", N, "vulns.secrets-in-images", f"Image scanner flags {e['trivy_exposed_secrets']} possible secrets inside container images",
-            "Mostly test keys shipped inside upstream images; the ones that matter are in images built here (harbor.lan/apps).",
-            "Triage the harbor.lan/apps hits first; rebuild without the secret and rotate anything real.", "claude")
+        add("C", "medium", N, "vulns.secrets-in-images", f"Image scanner flags {e['trivy_exposed_secrets']} possible secret(s) inside images built here",
+            "Counted only in harbor.lan/apps and inference-club images, outside vendored dependencies (upstream test keys are ignored).",
+            "Check each hit; rebuild without the secret and rotate anything real.", "claude")
     np = e.get("nodeports", [])
     if len(np) > 6:
         add("C", "medium", N, "exposure.nodeports", f"{len(np)} services open on every node's IP (NodePort)",

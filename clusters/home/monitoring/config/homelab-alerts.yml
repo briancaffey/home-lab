@@ -110,3 +110,29 @@ groups:
         annotations:
           summary: "{{ $labels.instance }} rebooted"
           description: "Unplanned? Check `journalctl -b -1 -k | tail` for a panic / soft lockup / watchdog reset."
+      # Coding agents (scripts/node-agent-status.sh → node-exporter textfile).
+      # A signed-out node silently drops out of the delegation pool: its
+      # Remote Control server crash-loops and nothing says so (a3, 2026-12-20).
+      # A node that is simply off has no series at all, so this stays quiet
+      # for a2 / spark / blade downtime.
+      - alert: ClaudeCodeLoggedOut
+        expr: homelab_agent_cli_logged_in{tool="claude"} == 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Claude Code is signed out on {{ $labels.node }}"
+          description: "Sign in again: `ssh -t {{ $labels.node }} .local/bin/claude auth login`. Remote Control and delegated sessions cannot start there until then."
+      - alert: ClaudeRemoteControlDown
+        expr: homelab_agent_remote_control_up == 0 and on(node) homelab_agent_cli_logged_in{tool="claude"} == 1
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Claude Code Remote Control is not running on {{ $labels.node }}"
+          description: "Signed in, but no `claude remote-control` process: `ssh {{ $labels.node }} systemctl --user restart claude-rc.service`."
+      - alert: AgentStatusStale
+        expr: time() - homelab_agent_status_timestamp_seconds > 1800
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Agent status on {{ $labels.node }} has not updated for 30m"
+          description: "The agent-status user timer stopped: `ssh {{ $labels.node }} systemctl --user status agent-status.timer`."

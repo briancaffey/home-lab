@@ -37,6 +37,11 @@ spec:
             # answered 503 (NodeDown/TargetDown for 5 days, 2026-11-13). Nothing
             # graphs node_cpu_frequency_*, so the collector is off everywhere.
             - "--no-collector.cpufreq"
+            # Per-node facts a script writes as *.prom files; today that is
+            # scripts/node-agent-status.sh (is Claude Code signed in, is Remote
+            # Control up). A node without the directory just reports
+            # node_textfile_scrape_error=1.
+            - "--collector.textfile.directory=/host/var/lib/node_exporter/textfile"
           ports:
             - { name: metrics, containerPort: 9100, hostPort: 9100 }
           resources:

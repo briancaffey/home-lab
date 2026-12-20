@@ -357,7 +357,13 @@ def network():
     gw = (re.search(r"via (\S+)", route) or [None, ""])[1]
     if gw:
         ping = sh(f"ping -c 5 -i 0.3 -W 1 {gw} 2>/dev/null | tail -2", 10)
-        out["gw_loss_pct"] = (re.search(r"(\d+)% packet loss", ping) or [None, None])[1]
+        loss = (re.search(r"(\d+)% packet loss", ping) or [None, None])[1]
+        if int(loss or 0) > 0:
+            # 5 pings is a small sample (3 drops on a busy WiFi link read as 60%):
+            # confirm with 20 before reporting loss.
+            ping = sh(f"ping -c 20 -i 0.3 -W 1 {gw} 2>/dev/null | tail -2", 20)
+            loss = (re.search(r"(\d+)% packet loss", ping) or [None, loss])[1]
+        out["gw_loss_pct"] = loss
         out["gw_rtt_avg_ms"] = (re.search(r"= [\d.]+/([\d.]+)/", ping) or [None, None])[1]
     return out
 
@@ -537,13 +543,41 @@ def control_plane():
     }
 
 
+# ── coding agents (Claude Code / Codex / Hermes) ───────────────────────────
+def agents():
+    """Read what scripts/node-agent-status.sh publishes for node-exporter, so
+    the report and the Prometheus alert can never disagree. Booleans and
+    version strings only - no account names."""
+    path = "/var/lib/node_exporter/textfile/agents.prom"
+    text = read(path)
+    if not text:
+        return {"reporter": False}
+    out = {"reporter": True, "tools": {}}
+    for line in text.splitlines():
+        m = re.match(r'homelab_agent_cli_(installed|logged_in|info)\{tool="(\w+)"(?:,version="([^"]*)")?\} (\d)', line)
+        if m:
+            kind, tool, version, val = m.groups()
+            t = out["tools"].setdefault(tool, {})
+            if kind == "info":
+                t["version"] = version
+            else:
+                t[kind] = val == "1"
+            continue
+        m = re.match(r"homelab_agent_(remote_control_up|status_timestamp_seconds) (\d+)", line)
+        if m and m.group(1) == "remote_control_up":
+            out["remote_control_up"] = m.group(2) == "1"
+        elif m:
+            out["age_s"] = int(NOW - int(m.group(2)))
+    return out
+
+
 if __name__ == "__main__":
     doc = {"probe_version": 1, "collected_at": NOW, "is_root": os.geteuid() == 0}
     updates_cache = {}
     sections = [("identity", identity), ("updates", updates), ("crashes", crashes),
                 ("disks", disks), ("thermals", thermals), ("gpu", gpu),
                 ("network", network), ("security", security), ("cleanup", cleanup),
-                ("control_plane", control_plane)]
+                ("control_plane", control_plane), ("agents", agents)]
     for name, fn in sections:
         t0 = time.time()
         try:
