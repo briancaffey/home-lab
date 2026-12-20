@@ -148,8 +148,11 @@ spec:
             - -c
             - |
               DEST=/opt/data/plugins/hermes_otel
-              HERMES_OTEL_VERSION="1.32.6"
-              TARBALL="https://api.github.com/repos/briancaffey/hermes-otel/tarball/hermes-otel-v${HERMES_OTEL_VERSION}"
+              # A tag (hermes-otel-v2.0.2) or a commit. Pinned to main at
+              # f6202755 = 2.0.2 + the 1.x upgrade fixes (#823, #824) that
+              # ship as 2.1.0; move to the hermes-otel-v2.1.0 tag once cut.
+              HERMES_OTEL_REF="f6202755b1d9b54a6d8d3eaaddf44a5079d6d109"
+              TARBALL="https://api.github.com/repos/briancaffey/hermes-otel/tarball/${HERMES_OTEL_REF}"
               mkdir -p "$DEST"
               TMP=$(mktemp -d)
               # Resilient: on a fetch failure, KEEP the existing PVC plugin
@@ -167,6 +170,28 @@ spec:
                 [ -f "$DEST/backends.py" ] || { echo "FATAL: no existing plugin on PVC"; exit 1; }
               fi
               rm -rf "$TMP"
+              # Every profile shares the one install: link it into each
+              # profile home and enable it there (the multiplexed gateway
+              # loads plugins per profile). The 1.x store
+              # (/opt/data/hermes_otel_live.db) is deliberately left alone:
+              # 2.x never reads it and reports it at start.
+              for prof in /opt/data/profiles/*/; do
+                [ -f "$prof/config.yaml" ] || continue
+                mkdir -p "$prof/plugins"
+                [ -d "$prof/plugins/hermes_otel" ] && [ ! -L "$prof/plugins/hermes_otel" ] && rm -rf "$prof/plugins/hermes_otel"
+                ln -sfn "$DEST" "$prof/plugins/hermes_otel"
+                chown -h --reference="$prof/config.yaml" "$prof/plugins" "$prof/plugins/hermes_otel" 2>/dev/null || true
+                /opt/hermes/.venv/bin/python -c '
+              import sys, yaml
+              path = sys.argv[1]
+              cfg = yaml.safe_load(open(path)) or {}
+              enabled = cfg.setdefault("plugins", {}).setdefault("enabled", [])
+              if "hermes_otel" not in enabled:
+                  enabled.append("hermes_otel")
+                  yaml.safe_dump(cfg, open(path, "w"), sort_keys=False)
+              print("hermes_otel enabled in", path)
+              ' "$prof/config.yaml"
+              done
               # The plugin's config is NOT seeded onto the PVC any more: the
               # main container points HERMES_OTEL_CONFIG straight at the
               # hermes-otel-config ConfigMap mount (see env below), which is
@@ -277,7 +302,7 @@ spec:
           startupProbe:
             httpGet: { path: /health, port: api }
             periodSeconds: 5
-            failureThreshold: 60   # first boot seeds state + starts s6 services
+            failureThreshold: 120  # 10 min: a boot after an image or plugin change re-resolves dependencies (took 5+ min on 1.0.7)
           livenessProbe:
             httpGet: { path: /health, port: api }
             periodSeconds: 30
