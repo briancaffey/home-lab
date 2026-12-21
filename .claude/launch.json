@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "clusterscape-bridge",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "V=~/git/home-cluster/scripts/vault-secret.sh; get(){ for i in 1 2 3; do v=$($V \"$@\" 2>/dev/null); [ -n \"$v\" ] && { echo \"$v\"; return; }; sleep 2; done; }; export FORGEJO_TOKEN=$(get forgejo-api); export HARBOR_USER=$(get harbor-robot username); export HARBOR_TOKEN=$(get harbor-robot); echo \"[dev] tokens: forgejo=${#FORGEJO_TOKEN} harbor=${#HARBOR_TOKEN}\" >&2; cd ~/git/clusterscape && KUBECTL='ssh a3 k3s kubectl' INTERVAL_MS=30000 SYSTEMS_LIVE=1 SYSTEMS_INTERVAL_MS=60000 PORT=4301 node bridge/server.mjs"
+      ],
+      "port": 4301
+    },
+    {
+      "name": "clusterscape-dev",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd ~/git/clusterscape && NEXT_PUBLIC_BRIDGE_URL=http://localhost:4301 npm run dev"
+      ],
+      "port": 4300
+    }
+  ]
+}
