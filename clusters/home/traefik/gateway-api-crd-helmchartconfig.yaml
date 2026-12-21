@@ -1,0 +1,24 @@
+# WORKAROUND for a k3s v1.37.3+k3s1 bug (k3s-io/k3s#15100, #15101;
+# k3s-io/helm-controller#368). Applied by hand like helmchartconfig.yaml:
+#   kubectl apply -f clusters/home/traefik/gateway-api-crd-helmchartconfig.yaml
+#
+# k3s 1.37 ships a new packaged chart, gateway-api-crd, with
+# `forceConflicts: true` + `takeOwnership: true`. On a cluster whose Gateway
+# API CRDs were installed by the older traefik-crd chart, the helm job runs
+# `helm upgrade --server-side=false --force-conflicts=true`, which Helm
+# rejects, and `failurePolicy: retry` re-runs it every ~8 s forever: a new
+# release Secret + Job each time, constant writes to the cluster DB.
+#
+# Turning forceConflicts off lets the upgrade go through. Keep
+# failurePolicy: retry explicit (HelmChartConfig's default is reinstall).
+#
+# REMOVE this file and the object once a3 runs a k3s release that bundles a
+# fixed klipper-helm (check the k3s release notes).
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: gateway-api-crd
+  namespace: kube-system
+spec:
+  forceConflicts: false
+  failurePolicy: retry
