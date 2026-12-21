@@ -57,12 +57,22 @@ def kc(*args, timeout=90):
     return out if code == 0 else ""
 
 
+_FAILED = []  # kubectl calls that returned nothing usable, even after a retry
+
+
 def kj(*args, timeout=120):
-    out = kc(*args, "-o", "json", timeout=timeout)
-    try:
-        return json.loads(out)
-    except Exception:
-        return {"items": []}
+    # One retry: a busy API server (SQLite control plane) drops a list call now
+    # and then, and an empty list reads downstream as "there are none" - on
+    # 2026-12-20 that produced a false "No backup CronJobs found".
+    for attempt in (1, 2):
+        out = kc(*args, "-o", "json", timeout=timeout)
+        try:
+            return json.loads(out)
+        except Exception:
+            if attempt == 1:
+                time.sleep(3)
+    _FAILED.append(" ".join(args))
+    return {"items": []}
 
 
 def svc_proxy(ns, svc, port, path):
@@ -256,8 +266,23 @@ def exposure():
             "critical": sum(x["critical"] for x in images.values()),
             "high": sum(x["high"] for x in images.values()),
             "top": sorted(images.values(), key=lambda x: (-x["critical"], -x["high"]))[:10]}
-    exposed_secrets = sum(len(r.get("report", {}).get("secrets", [])) for r in
-                          kj("get", "exposedsecretreports.aquasecurity.github.io", "-A")["items"])
+    # Only hits that can be a real leak: a file in an image built here, outside
+    # vendored dependencies. Triage 2026-12-10: all 58 distinct hits (401 counting
+    # every report) were false positives - SDK example code in site-packages,
+    # snakeoil / sample certs and bundled JS in upstream images - so upstream
+    # images and third-party package dirs are not counted.
+    vendored = ("/site-packages/", "/dist-packages/", "/node_modules/", "/.venv/", "/vendor/")
+    own_hits = set()
+    for r in kj("get", "exposedsecretreports.aquasecurity.github.io", "-A")["items"]:
+        rep = r.get("report", {})
+        repo = f"{rep.get('registry', {}).get('server', '')}/{rep.get('artifact', {}).get('repository', '')}"
+        if not (repo.startswith("harbor.lan/apps/") or repo.startswith("ghcr.io/inference-club/")):
+            continue
+        for x in rep.get("secrets", []):
+            tgt = x.get("target") or ""
+            if not any(v in tgt for v in vendored):
+                own_hits.add((repo, x.get("ruleID"), tgt))
+    exposed_secrets = len(own_hits)
     return {"nodeports": nodeports, "tailnet_ingresses": tailnet, "tailnet_funnel": funnel,
             "lan_ingresses": len(lan),
             "lan_ingress_no_tls": sorted(i["metadata"]["name"] for i in lan if not i["spec"].get("tls")),
@@ -335,9 +360,7 @@ def storage_and_uptime():
                     "up_now": ok[-1] if ok else None,
                     "success_pct": round(100 * sum(1 for x in ok if x) / len(ok)) if ok else None})
     out["gatus"] = eps
-    vols = kj("get", "volumes.longhorn.io", "-A")["items"]
-    out["longhorn"] = [{"name": v["metadata"]["name"], "state": v["status"].get("state"),
-                        "robustness": v["status"].get("robustness")} for v in vols]
+    out["longhorn"] = []  # Longhorn parked 2026-12-05 (#163); CRD gone, so no list call
     return out
 
 
@@ -478,4 +501,5 @@ if __name__ == "__main__":
             doc[name] = {"probe_error": f"{type(e).__name__}: {e}"[:300]}
         doc.setdefault("timings_s", {})[name] = round(time.time() - t0, 1)
         print(f"  cluster probe: {name} {doc['timings_s'][name]}s", file=sys.stderr)
+    doc["kubectl_failed"] = _FAILED
     print(json.dumps(doc))

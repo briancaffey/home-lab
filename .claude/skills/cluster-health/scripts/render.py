@@ -248,7 +248,7 @@ def inference_table(d):
              + f'<div class="chip">cloud containers <b>{up}/{len(cloud)} up</b></div>'
              + f'<div class="chip">agents registered <b>{agent_ok}/{len(agents)}</b></div>'
              + f'<div class="chip">services <b>{running} running</b> · {parked} parked</div>')
-    table = ('<table class="inf"><tr><th style="width:27%">Computer · GPU memory</th><th>Running now</th><th style="width:26%">Parked (scaled to 0)</th></tr>'
+    table = ('<table class="inf"><tr><th style="width:21%">Computer · GPU memory</th><th>Running now</th><th style="width:33%">Parked (scaled to 0)</th></tr>'
              + "".join(rows) + "</table>")
     return chips, table
 
@@ -350,7 +350,7 @@ h2 small{font-weight:600;color:var(--mut);font-size:11px;margin-left:auto}
 .also{font-size:9.3px;color:var(--mut);border-top:1px solid rgba(51,61,87,.6);padding-top:4px;line-height:1.4}.also b{color:#b9c3da}
 table.inf{width:100%;border-collapse:collapse;margin:6px 0;font-size:10.4px}
 table.inf th{text-align:left;color:var(--mut);font-size:9.4px;text-transform:uppercase;letter-spacing:.04em;padding:3px 6px;border-bottom:1px solid var(--line)}
-table.inf td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+table.inf td{padding:3px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 td.bx b{font-size:12.5px;display:block}td.bx .bl{width:80px}td.bx .bv{width:56px}td.bx .bt{min-width:40px}
 table.ut{width:100%;border-collapse:collapse;font-size:10.2px}table.ut th{text-align:left;color:var(--mut);font-size:9.2px;text-transform:uppercase;letter-spacing:.04em;padding:2px 6px;border-bottom:1px solid var(--line)}table.ut td{white-space:nowrap;padding:2px 6px;border-bottom:1px solid rgba(51,61,87,.6);font-family:'IBM Plex Mono',monospace;font-size:9.6px}table.ut td:first-child{font-family:'Nunito';font-weight:800;font-size:11px}table.ut .bt{display:inline-block;width:46px;vertical-align:middle;margin-right:5px}
 .sv{display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:9.3px;border-radius:5px;padding:1px 6px;margin:1.5px 3px 1.5px 0;border:1px solid var(--line);white-space:nowrap}
