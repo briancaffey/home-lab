@@ -1,0 +1,41 @@
+# Mistral 5 Nano (NemoChonk 95B-A7B Preview): text + image, reasoning, tools.
+# Image: ../../images/nemochonk (built on spark, not in a registry yet).
+#
+# Precision: 4-bit experts as released; the BF16 parts are converted to 8-bit
+# (MXFP8) while loading, the recipe's "variant B". Its faster default converts
+# them to 4-bit, which drifts further from the original.
+#
+# API: thinking can't be turned off; send reasoning_effort low|high|max and
+# min_p=0.005, per the model card.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-llm
+spec:
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: localhost/nemochonk-vllm:16916ca-gb10
+          imagePullPolicy: Never
+          env:
+            - { name: HF_HUB_OFFLINE, value: "1" }
+            - { name: VLLM_ENGINE_READY_TIMEOUT_S, value: "1800" }
+            - { name: VLLM_ML5_ONLINE_MXFP8, value: "1" }
+            - { name: VLLM_ML5_MXFP8_LM_HEAD, value: "1" }
+            - name: VLLM_DISABLED_KERNELS
+              value: FlashInferCutedslMxfp8LinearKernel,FlashInferCutlassMxfp8LinearKernel,MarlinMxfp8LinearKernel,B12xNvFp4W4A16LinearKernel,FlashInferCuteDslNvFp4W4A16LinearKernel,MarlinNvFp4LinearKernel,MarlinLinearKernel,ConchLinearKernel,CutlassW4A8LinearKernel,MacheteLinearKernel
+            - { name: MAX_NUM_SEQS, value: "4" }
+            - { name: MAX_MODEL_LEN, value: "131072" }
+            - { name: GPU_MEM_UTIL, value: "0.65" }
+          args:
+            - |
+              exec vllm serve /root/.cache/huggingface/hub/models--mistralai--NemoChonk-Nano-95B-A7B-Preview/snapshots/001e8a39c5a0559a4da5683056bcc5547f0a2a18 \
+                --served-model-name mistral-5-nano \
+                --host 0.0.0.0 --port 8000 \
+                --tokenizer-mode mistral --config-format mistral --load-format mistral \
+                --reasoning-parser mistral --tool-call-parser mistral --enable-auto-tool-choice \
+                --mm-encoder-attn-backend TORCH_SDPA \
+                --max-model-len "$MAX_MODEL_LEN" --max-num-seqs "$MAX_NUM_SEQS" \
+                --max-num-batched-tokens 8192 --gpu-memory-utilization "$GPU_MEM_UTIL" \
+                --speculative-config '{"method":"mtp","num_speculative_tokens":3}'

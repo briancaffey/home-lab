@@ -1,0 +1,13 @@
+apache-tvm-ffi==0.1.11
+flashinfer-cubin==0.7.6.post1
+flashinfer-python==0.7.6.post1
+humming-kernels==0.1.20
+numpy==2.2.6
+nvidia-cutlass-dsl==4.8.0
+tilelang==0.1.12
+torch==2.14.0+cu132
+torchaudio==2.11.1+cu132
+torchvision==0.29.2+cu132
+transformers==5.22.0
+triton==3.8.0
+xgrammar==0.2.9

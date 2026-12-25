@@ -1,0 +1,47 @@
+# Nemotron-Labs Cascade-3 30B-A3B (NVIDIA, hybrid MoE, text only) with the
+# community DFlash2 drafter from latencylabs.
+#
+# QUANT picks the precision from ONE BF16 download: "" serves BF16 (about 59 GiB
+# of weights), "fp8" converts while loading (about 31 GiB).
+#
+# Runs on the image the Qwen4 slot already uses: its vLLM build has the
+# nemotron_h architecture and DFlash2. Weights and drafter are pre-downloaded on
+# spark; the pod starts offline.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-llm
+spec:
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: docker.io/vllm/vllm-openai:qwen4
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: HF_HUB_OFFLINE, value: "1" }
+            - { name: VLLM_USE_DEEP_GEMM, value: "0" }
+            - { name: VLLM_ENGINE_READY_TIMEOUT_S, value: "1800" }
+            - { name: QUANT, value: "" }
+            - { name: MAX_NUM_SEQS, value: "4" }
+            - { name: MAX_MODEL_LEN, value: "131072" }
+            - { name: GPU_MEM_UTIL, value: "0.65" }
+          args:
+            - |
+              M=/root/.cache/huggingface/hub/models--nvidia--Nemotron-Labs-Cascade-3-30B-A3B/snapshots/382ac0c782af4bf77e1648df08cbfd219b99dcf1
+              D=/root/.cache/huggingface/hub/models--latencylabs--Nemotron-Labs-Cascade-3-30B-A3B-DFlash2/snapshots/4063803b21fb5099d93a05879096a7c38d7fc873
+              exec vllm serve nvidia/Nemotron-Labs-Cascade-3-30B-A3B \
+                --revision 382ac0c782af4bf77e1648df08cbfd219b99dcf1 \
+                --served-model-name nemotron-cascade-3 \
+                --trust-remote-code --dtype bfloat16 ${QUANT:+--quantization "$QUANT"} \
+                --port 8000 --host 0.0.0.0 \
+                --max-model-len "$MAX_MODEL_LEN" --max-num-seqs "$MAX_NUM_SEQS" \
+                --gpu-memory-utilization "$GPU_MEM_UTIL" \
+                --max-num-batched-tokens 8192 \
+                --attention-backend FLASHINFER --mamba-ssm-cache-dtype float32 \
+                --enable-prefix-caching \
+                --speculative-config '{"method":"dflash","model":"'"$D"'","num_speculative_tokens":7}' \
+                --reasoning-parser nano_v3 \
+                --reasoning-parser-plugin "$M/scripts/nano_v3_reasoning_parser.py" \
+                --default-chat-template-kwargs '{"enable_thinking":true,"truncate_history_thinking":false}' \
+                --enable-auto-tool-choice --tool-call-parser qwen3_coder
