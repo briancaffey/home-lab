@@ -29,7 +29,7 @@ groups:
         # Targets on a host whose node-exporter is down are suppressed too
         # (one alert per dead host, not one per exporter on it).
         expr: |
-          label_replace(up{job!~"vllm|node"}, "host", "$1", "instance", "([^:]+):.*") == 0
+          label_replace(up{job!~"vllm|sglang|node"}, "host", "$1", "instance", "([^:]+):.*") == 0
           unless on(host)
           label_replace(up{job="node"} == 0, "host", "$1", "instance", "([^:]+):.*")
         for: 15m

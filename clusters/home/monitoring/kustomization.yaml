@@ -40,6 +40,7 @@ configMapGenerator:
   - name: grafana-dashboards
     files:
       - dashboards/vllm.json
+      - dashboards/llm-engines.json
       - dashboards/nvidia-dcgm.json
       - dashboards/speedtest.json
       - dashboards/gpu-vram.json

@@ -24,6 +24,16 @@ scrape_configs:
         labels:
           node: spark
 
+  # SGLang on spark. Parked (0 replicas) most of the time: it shares the GPU with
+  # the vLLM slot and only one large model fits, so "down" is normal here too.
+  - job_name: sglang
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - "spark-sglang.inference-club.svc.cluster.local:8000"
+        labels:
+          node: spark
+
   # NVIDIA DCGM exporter — per-GPU metrics (DaemonSet, hostPort 9400).
   # a2 is parked (NVML mismatch) and spark needs an arm64 tag — add when ready.
   - job_name: dcgm
