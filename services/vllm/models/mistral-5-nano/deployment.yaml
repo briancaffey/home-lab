@@ -1,12 +1,13 @@
 # Mistral 5 Nano (NemoChonk 95B-A7B Preview): text + image, reasoning, tools.
-# Image: ../../images/nemochonk (built on spark, not in a registry yet).
+# Image: ../../images/nemochonk, built on spark, stored in Harbor.
 #
 # Precision: 4-bit experts as released; the BF16 parts are converted to 8-bit
 # (MXFP8) while loading, the recipe's "variant B". Its faster default converts
 # them to 4-bit, which drifts further from the original.
 #
-# API: thinking can't be turned off; send reasoning_effort low|high|max and
-# min_p=0.005, per the model card.
+# API: thinking can't be turned off, and `chat_template_kwargs` is an error.
+# compat.py translates what our callers send, so none of them needs to know.
+# Sampling defaults are the model card's; a caller's own values still win.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,9 +17,10 @@ spec:
     spec:
       containers:
         - name: vllm
-          image: localhost/nemochonk-vllm:16916ca-gb10
-          imagePullPolicy: Never
+          image: harbor.lan/apps/nemochonk-vllm:16916ca-gb10
+          imagePullPolicy: IfNotPresent
           env:
+            - { name: PYTHONPATH, value: "/opt/nemochonk/src:/opt/compat" }
             - { name: HF_HUB_OFFLINE, value: "1" }
             - { name: VLLM_ENGINE_READY_TIMEOUT_S, value: "1800" }
             - { name: VLLM_ML5_ONLINE_MXFP8, value: "1" }
@@ -38,4 +40,11 @@ spec:
                 --mm-encoder-attn-backend TORCH_SDPA \
                 --max-model-len "$MAX_MODEL_LEN" --max-num-seqs "$MAX_NUM_SEQS" \
                 --max-num-batched-tokens 8192 --gpu-memory-utilization "$GPU_MEM_UTIL" \
+                --middleware compat.Compat \
+                --override-generation-config '{"temperature":1.0,"top_p":1.0,"min_p":0.005}' \
                 --speculative-config '{"method":"mtp","num_speculative_tokens":3}'
+          volumeMounts:
+            - { name: compat, mountPath: /opt/compat, readOnly: true }
+      volumes:
+        - name: compat
+          configMap: { name: mistral-5-nano-compat }

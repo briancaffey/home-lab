@@ -18,7 +18,7 @@ if [ ! -f "$H/config.yaml" ]; then
 # Seeded by clusters/home/openshell/hermes/boot.sh on first boot; Hermes owns
 # this file afterwards (delete it to re-seed).
 model:
-  default: qwen4-35b-a3b
+  default: mistral-5-nano
   provider: litellm
   base_url: http://litellm.observability.svc.cluster.local:4000/v1
   api_mode: chat_completions
@@ -32,7 +32,7 @@ providers:
     key_env: LITELLM_API_KEY
     transport: chat_completions
     models:
-      qwen4-35b-a3b:
+      mistral-5-nano:
         context_length: 131072
       nvidia-nemotron-super:
         context_length: 131072

@@ -21,8 +21,8 @@ data:
         key_env: LITELLM_API_KEY
         api_mode: chat_completions
         models:
-          # Local: Qwen4 35B-A3B FP8 on spark's vLLM slot (128K served).
-          qwen4-35b-a3b:
+          # Local: Mistral 5 Nano on spark's vLLM slot (128K served).
+          mistral-5-nano:
             context_length: 131072
           nvidia-nemotron-super:
             context_length: 131072
@@ -30,7 +30,7 @@ data:
             context_length: 131072
 
     model:
-      default: qwen4-35b-a3b
+      default: mistral-5-nano
       provider: custom:litellm
 
     # The pod IS the sandbox: tool commands run inside this container

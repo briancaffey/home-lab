@@ -25,7 +25,7 @@ Placement (env):
                       preprocessing, scaffolds, sampling and bbox handling,
                       all from flux3.pup / flux3.bbox) sent to any OpenAI-style
                       chat endpoint instead of the 9B pup model: PUP_URL is the
-                      /v1 base, PUP_MODEL the model id. Used on a1 with Qwen4 on
+                      /v1 base, PUP_MODEL the model id. Used on a1 with the LLM on
                       spark-llm (2026-12-05), so upsampling costs no extra VRAM.
                       Falls back to the prompt as typed on any error.
              off    – prompts go to the DiT as typed (BFL: only for prompts
@@ -56,7 +56,7 @@ DIT_QUANT = os.environ.get("DIT_QUANT", "")
 PUP_MODE = os.environ.get("PUP_MODE", "local")
 PUP_URL = os.environ.get("PUP_URL", "").rstrip("/")
 PUP_MEMORY = float(os.environ.get("PUP_MEMORY", "0.2"))
-PUP_MODEL = os.environ.get("PUP_MODEL", "qwen4-35b-a3b")  # PUP_MODE=openai only
+PUP_MODEL = os.environ.get("PUP_MODEL", "mistral-5-nano")  # PUP_MODE=openai only
 MAX_SIDE = int(os.environ.get("MAX_SIDE", "4096"))
 # Output pixel budget. BFL's code decodes the whole latent in fp32 at once, so
 # activations grow with the pixel count: native 4K (8.3 MP) wedged spark on

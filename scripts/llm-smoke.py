@@ -6,7 +6,7 @@ tool call, a tool call that is only being QUOTED (must not fire), a fact hidden
 in a long prompt, and (with --image) reading an image. These are pass/fail
 smoke tests, not a benchmark: they catch a wrong parser or a broken kernel.
 
-  python3 llm-smoke.py --url http://localhost:8001 --model qwen4-35b-a3b --corpus corpus.txt
+  python3 llm-smoke.py --url http://localhost:8001 --model mistral-5-nano --corpus corpus.txt
 """
 import argparse, base64, json, re, struct, time, urllib.request, zlib
 from concurrent.futures import ThreadPoolExecutor

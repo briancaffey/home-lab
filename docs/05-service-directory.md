@@ -25,7 +25,7 @@ also call each other by Service DNS (`<svc>.inference-club.svc.cluster.local`).
 
 | Service | Node | What it does | Model id at club.lan |
 |---|---|---|---|
-| spark-llm (vLLM slot) | spark | LLM: text + images, tools, 256K | `qwen4-35b-a3b` |
+| spark-llm (vLLM slot) | spark | LLM: text + images, tools, 128K | `mistral-5-nano` |
 | flux3-klein-4090 | a1 | Text-to-image, editing (FLUX 3 Klein fp8) | `flux-3-image-klein-fp8` |
 | acestep | spark | Music generation | `acestep-v15-turbo` |
 | nemotron-asr | spark | Speech-to-text | `nvidia/nemotron-3.5-asr-streaming-0.6b` |

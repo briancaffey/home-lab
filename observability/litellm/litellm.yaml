@@ -130,25 +130,29 @@ data:
     model_list:
       # ── In-cluster (primary, free, private) ───────────────────────────────
       # The in-cluster vLLM "active slot" on spark (Service always spark-llm;
-      # currently loaded: Qwen4 35B-A3B FP8, 128K ctx).
+      # currently loaded: Mistral 5 Nano, 128K ctx).
       # "nemotron-omni" is kept as the stable public alias so callers (Dagster
       # LITELLM_MODEL, the fallbacks below) don't churn on model swaps — only
       # model/api_base below track the live model. vLLM ignores auth, so
       # api_key is a stub.
       - model_name: nemotron-omni
         litellm_params:
-          model: openai/qwen4-35b-a3b
+          model: openai/mistral-5-nano
           api_base: http://spark-llm.inference-club.svc.cluster.local:8000/v1
           api_key: "vllm-local"
-      # Explicit name for the Qwen4 model itself — Hermes Agent's local
+          # drop_params would strip this: LiteLLM doesn't know the model.
+          allowed_openai_params: ["reasoning_effort"]
+      # Explicit name for the Mistral model itself — Hermes Agent's local
       # model. Deliberately NOT in router_settings.fallbacks: asking for it by
       # name means "local or error", never a silent cloud hop.
-      # (Replaced the `inkling-2-mini` route on 2026-12-05.)
-      - model_name: qwen4-35b-a3b
+      # (Replaced the `mistral-5-nano` route on 2026-12-25.)
+      - model_name: mistral-5-nano
         litellm_params:
-          model: openai/qwen4-35b-a3b
+          model: openai/mistral-5-nano
           api_base: http://spark-llm.inference-club.svc.cluster.local:8000/v1
           api_key: "vllm-local"
+          # drop_params would strip this: LiteLLM doesn't know the model.
+          allowed_openai_params: ["reasoning_effort"]
         model_info:
           max_input_tokens: 131072
           supports_function_calling: true

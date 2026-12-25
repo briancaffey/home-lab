@@ -19,7 +19,7 @@ private values (see "Secrets & privacy").
 | a3    | 192.168.5.173 | amd64 | RTX 4090                                | **server (sole control plane)** + workloads (dia-a3, firecrawl) |
 | a1    | 192.168.4.25  | amd64 | RTX 4090                                | agent · FLUX 3 Klein (flux3-klein-4090) · **wired** |
 | a2    | 192.168.5.96  | amd64 | RTX 4090                                | agent · Forgejo, Harbor, Argo CD, Pi-hole, media; LTX-2.5 / TRELLIS.2 runs · **dual-boots Windows** |
-| spark | 192.168.6.19  | arm64 | DGX Spark GB10 (128 GB unified)         | agent · spark-llm vLLM slot (Qwen4), acestep, nemotron-asr · sometimes off |
+| spark | 192.168.6.19  | arm64 | DGX Spark GB10 (128 GB unified)         | agent · spark-llm vLLM slot (Mistral 5 Nano), acestep, nemotron-asr · sometimes off |
 | blade | 192.168.6.3   | amd64 | RTX 5090 Laptop (24 GB, Blackwell)      | agent · magpie-tts + studio-voice (pinned) · laptop, WiFi, **dual-boots** |
 | x1    | 192.168.5.174 | amd64 | ThinkPad, CPU only                      | agent · Hermes Agent, piper-tts |
 | t430  | 192.168.4.35  | amd64 | ThinkPad, CPU only                      | agent · nano-edge-tts · **wired** |

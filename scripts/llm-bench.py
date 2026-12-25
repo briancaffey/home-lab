@@ -5,8 +5,8 @@ Only uses /v1/chat/completions (streaming), so the same command gives comparable
 numbers for vLLM and SGLang. If /metrics exposes vLLM counters, speculative
 decoding acceptance is recorded too. Standard library only.
 
-  python3 scripts/llm-bench.py --url http://localhost:8001 --model qwen4-35b-a3b \
-      --corpus some-text.txt --label "Qwen4 FP8 / vLLM" --out result.json
+  python3 scripts/llm-bench.py --url http://localhost:8001 --model mistral-5-nano \
+      --corpus some-text.txt --label "Mistral 5 Nano / vLLM" --out result.json
 
 What each phase measures
   context : one request at a time, growing prompt, cold cache -> TTFT, prefill, decode
