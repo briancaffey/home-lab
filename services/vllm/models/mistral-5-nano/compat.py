@@ -14,6 +14,10 @@ every app:
   system message after the first turn -> a user message, marked as a note
       (this chat format allows them only at the start)
 
+The Responses API (Firecrawl uses it) gets less: text parts are joined into
+plain strings, because this tokenizer rejects `input_text`, and the effort is
+mapped. Its thinking can't be skipped, only set to low.
+
 `thinking_token_budget` looks like the obvious tool, but this build accepts it
 and then ignores it (700 tokens of thinking on a budget of 32).
 
@@ -63,12 +67,33 @@ def translate(body: dict) -> dict:
     return body
 
 
+def _plain(content):
+    if isinstance(content, list) and content and all(p.get("type") in ("input_text", "output_text") for p in content):
+        return "\n".join(p.get("text") or "" for p in content)
+    return content
+
+
+def translate_responses(body: dict) -> dict:
+    body.pop("chat_template_kwargs", None)
+    if isinstance(body.get("input"), list):
+        body["input"] = [{**i, "content": _plain(i["content"])} if i.get("role") and "content" in i else i
+                         for i in body["input"]]
+    effort = (body.get("reasoning") or {}).get("effort")
+    if effort:
+        body["reasoning"] = {**body["reasoning"], "effort": "low" if effort in OFF else EFFORT.get(effort, effort)}
+    return body
+
+
+ROUTES = {"/v1/chat/completions": translate, "/v1/responses": translate_responses}
+
+
 class Compat:
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != "/v1/chat/completions":
+        change = ROUTES.get(scope.get("path")) if scope["type"] == "http" and scope["method"] == "POST" else None
+        if change is None:
             return await self.app(scope, receive, send)
         raw = b""
         while True:
@@ -81,7 +106,7 @@ class Compat:
         try:
             body = json.loads(raw)
             if isinstance(body, dict):
-                raw = json.dumps(translate(body)).encode()
+                raw = json.dumps(change(body)).encode()
         except (ValueError, TypeError, AttributeError):
             pass  # not something we understand: vLLM gives the error
         headers = [(k, v) for k, v in scope["headers"] if k.lower() not in (b"content-length", b"transfer-encoding")]

@@ -145,7 +145,7 @@ data:
       # Explicit name for the Mistral model itself — Hermes Agent's local
       # model. Deliberately NOT in router_settings.fallbacks: asking for it by
       # name means "local or error", never a silent cloud hop.
-      # (Replaced the `mistral-5-nano` route on 2026-12-25.)
+      # (Replaced the `qwen4-35b-a3b` route on 2026-12-25.)
       - model_name: mistral-5-nano
         litellm_params:
           model: openai/mistral-5-nano
