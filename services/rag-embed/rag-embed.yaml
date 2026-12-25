@@ -1,0 +1,154 @@
+# RAG retrieval pair on a2's RTX 4090, both served by vLLM in pooling mode:
+#   rag-embed   nvidia/Nemotron-3.5-Embed-1B-BF16   text/image -> 2048-dim vector
+#   rag-rerank  nvidia/Nemotron-3.5-Rerank-1B-BF16  (query, document) -> score
+#
+# In-cluster only (no .lan ingress, see CLAUDE.md):
+#   http://rag-embed.inference-club.svc.cluster.local:8000/v2/embed
+#       input_type "query" or "document" picks the model's prefix. /v1/embeddings
+#       also answers but does NOT add the "query: " / "passage: " prefix, and
+#       leaving it out silently hurts retrieval.
+#   http://rag-rerank.inference-club.svc.cluster.local:8000/classify
+#       structured query/document messages, per the model card. /rerank can
+#       mishandle image placeholders for this checkpoint.
+#
+# GPU: shared and unmanaged (no nvidia.com/gpu request), about 5 GB each. TRELLIS.2
+# and the host-run LTX-2.5 server each want nearly the whole card, so scale both
+# of these to 0 before starting either one (Argo ignores /spec/replicas).
+#
+# Weights: pre-downloaded into a2's HF cache at the pinned revisions; pods run
+# offline. 8K tokens is plenty for RAG chunks (the models allow 32K).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-embed
+  namespace: inference-club
+  labels: { app: rag-embed }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: rag-embed } }
+  template:
+    metadata:
+      labels: { app: rag-embed }
+    spec:
+      nodeSelector: { inference-club.com/box: a2, kubernetes.io/arch: amd64 }
+      runtimeClassName: nvidia
+      enableServiceLinks: false
+      containers:
+        - name: vllm
+          image: docker.io/vllm/vllm-openai:v0.35.0
+          imagePullPolicy: IfNotPresent
+          command: ["vllm", "serve", "nvidia/Nemotron-3.5-Embed-1B-BF16"]
+          args:
+            - --revision=ab4d88adee8bd90a9435da5cc3c44088d9e9faa1
+            - --served-model-name=nemotron-3.5-embed-1b
+            - --runner=pooling
+            - --dtype=bfloat16
+            - --max-model-len=8192
+            - --gpu-memory-utilization=0.2
+            - --chat-template-content-format=openai
+            - --port=8000
+          env:
+            - { name: HF_HOME, value: /hf }
+            - { name: HF_HUB_OFFLINE, value: "1" }
+            - { name: NVIDIA_VISIBLE_DEVICES, value: all }
+            # The image demands a CUDA 13.2 driver; 580 runs 13.x builds fine (spark does too).
+            - { name: NVIDIA_DISABLE_REQUIRE, value: "1" }
+          ports: [{ name: http, containerPort: 8000 }]
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 250m, memory: 3Gi }
+            limits: { memory: 10Gi }
+          volumeMounts:
+            - { name: hf, mountPath: /hf }
+            - { name: shm, mountPath: /dev/shm }
+      volumes:
+        - name: hf
+          hostPath: { path: /home/brian/.cache/huggingface, type: Directory }
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 2Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-embed
+  namespace: inference-club
+  labels: { app: rag-embed }
+spec:
+  selector: { app: rag-embed }
+  ports: [{ name: http, port: 8000, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-rerank
+  namespace: inference-club
+  labels: { app: rag-rerank }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: rag-rerank } }
+  template:
+    metadata:
+      labels: { app: rag-rerank }
+    spec:
+      nodeSelector: { inference-club.com/box: a2, kubernetes.io/arch: amd64 }
+      runtimeClassName: nvidia
+      enableServiceLinks: false
+      containers:
+        - name: vllm
+          image: docker.io/vllm/vllm-openai:v0.35.0
+          imagePullPolicy: IfNotPresent
+          command: ["bash", "-c"]
+          args:
+            - |
+              M=/hf/hub/models--nvidia--Nemotron-3.5-Rerank-1B-BF16/snapshots/d92998e5f2759b9668c592dc1a7bd41fc8448ef6
+              exec vllm serve "$M" \
+                --served-model-name nemotron-3.5-rerank-1b \
+                --runner pooling --dtype bfloat16 \
+                --max-model-len 8192 --gpu-memory-utilization 0.2 \
+                --limit-mm-per-prompt '{"image":1}' \
+                --pooler-config '{"seq_pooling_type":"MEAN","use_activation":false}' \
+                --chat-template "$M/chat_template.jinja" \
+                --chat-template-content-format openai --port 8000
+          env:
+            - { name: HF_HOME, value: /hf }
+            - { name: HF_HUB_OFFLINE, value: "1" }
+            - { name: NVIDIA_VISIBLE_DEVICES, value: all }
+            # The image demands a CUDA 13.2 driver; 580 runs 13.x builds fine (spark does too).
+            - { name: NVIDIA_DISABLE_REQUIRE, value: "1" }
+          ports: [{ name: http, containerPort: 8000 }]
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 250m, memory: 3Gi }
+            limits: { memory: 10Gi }
+          volumeMounts:
+            - { name: hf, mountPath: /hf }
+            - { name: shm, mountPath: /dev/shm }
+      volumes:
+        - name: hf
+          hostPath: { path: /home/brian/.cache/huggingface, type: Directory }
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 2Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-rerank
+  namespace: inference-club
+  labels: { app: rag-rerank }
+spec:
+  selector: { app: rag-rerank }
+  ports: [{ name: http, port: 8000, targetPort: http }]
