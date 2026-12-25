@@ -1,0 +1,56 @@
+# SGLang on spark's GB10. Not applied directly: models/<x> supplies image + args.
+#
+# This is a separate Deployment from the vLLM slot (spark-llm), but there is only
+# room for ONE large model: scale spark-llm to 0 first, and put it back after.
+#   kubectl -n inference-club scale deploy spark-llm --replicas=0
+#   kubectl -n inference-club scale deploy spark-sglang --replicas=1
+# It is parked in git (replicas: 0); Argo ignores /spec/replicas.
+#
+# Unified memory: --mem-fraction-static covers weights + KV cache, and anything
+# the CPU side pins comes out of the same 121 GiB.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-sglang
+  namespace: inference-club
+  labels: { app: spark-sglang }
+spec:
+  replicas: 0
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: spark-sglang } }
+  template:
+    metadata:
+      labels: { app: spark-sglang }
+    spec:
+      nodeSelector: { inference-club.com/box: spark }
+      runtimeClassName: nvidia
+      hostIPC: true
+      enableServiceLinks: false # a Service named spark-sglang must not inject SPARK_SGLANG_PORT-style env
+      containers:
+        - name: sglang
+          image: set-by-overlay
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: HF_HOME, value: /root/.cache/huggingface }
+            - { name: HF_HUB_OFFLINE, value: "1" }
+            - { name: NVIDIA_VISIBLE_DEVICES, value: all }
+            # By default /health runs a real generation, so a busy server fails its own
+            # readiness probe and drops out of the Service. Make it a plain liveness answer.
+            - { name: SGLANG_ENABLE_HEALTH_ENDPOINT_GENERATION, value: "false" }
+          command: ["bash", "-c"]
+          args: ["echo 'spark-sglang base has no model' >&2; exit 1"]
+          ports: [{ name: http, containerPort: 8000 }]
+          startupProbe: # first start compiles kernels and captures CUDA graphs
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 240
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: hf-cache, mountPath: /root/.cache/huggingface }
+      volumes:
+        - name: hf-cache
+          hostPath: { path: /home/brian/.cache/huggingface, type: Directory }

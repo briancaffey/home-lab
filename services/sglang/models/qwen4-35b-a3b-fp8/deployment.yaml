@@ -1,0 +1,43 @@
+# Qwen4-35B-A3B FP8 on SGLang: the same checkpoint the vLLM slot serves, for an
+# engine-to-engine comparison. Flags are SGLang's DGX Spark FP8 + MTP recipe
+# (docs.sglang.io cookbook), plus: 128K context, metrics, and an explicit KV
+# dtype, because SGLang defaults this model to FP4 KV on Blackwell while vLLM
+# runs it at fp8 here. Speculation depth is an env var so it can be compared.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-sglang
+spec:
+  template:
+    spec:
+      containers:
+        - name: sglang
+          image: docker.io/lmsysorg/sglang:qwen4@sha256:a574b8c4d271459718a64f9dacd5ba373fcd4e75ee99770abeab4203557eccbd
+          env:
+            # A share of the memory FREE AT START (about 90 GB beside the embedder and
+            # ASR), not of the whole machine. The recipe's 0.60 assumes an empty Spark:
+            # here it is 5 GB short before any KV cache exists.
+            - { name: MEM_FRACTION, value: "0.75" }
+            - { name: KV_DTYPE, value: fp8_e4m3 }
+            # Draft depth. 1 beat the recipe's 3 here: 45-47 vs 41-44 tok/s for one request,
+            # 114 vs 105 for four (scripts/llm-bench.py, 2026-12-24).
+            - { name: SPEC_STEPS, value: "1" }
+          args:
+            - |
+              exec sglang serve --model-path Qwen/Qwen4-35B-A3B-FP8 \
+                --served-model-name qwen4-35b-a3b \
+                --trust-remote-code --tp 1 \
+                --context-length 131072 --max-running-requests 4 \
+                --mem-fraction-static "$MEM_FRACTION" \
+                --kv-cache-dtype "$KV_DTYPE" \
+                --qsa-indexer-dtype fp8_e4m3 \
+                --linear-attn-prefill-backend flashinfer \
+                --linear-attn-decode-backend flashinfer \
+                --mamba-ssm-dtype bfloat16 \
+                --speculative-algorithm NEXTN \
+                --speculative-num-steps "$SPEC_STEPS" \
+                --speculative-eagle-topk 1 \
+                --speculative-num-draft-tokens "$((SPEC_STEPS + 1))" \
+                --reasoning-parser auto --tool-call-parser auto \
+                --enable-metrics --enable-mfu-metrics --enable-cache-report \
+                --host 0.0.0.0 --port 8000

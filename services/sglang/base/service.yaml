@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: spark-sglang
+  namespace: inference-club
+  labels: { app: spark-sglang }
+spec:
+  selector: { app: spark-sglang }
+  ports: [{ name: http, port: 8000, targetPort: http }]
