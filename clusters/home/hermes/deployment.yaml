@@ -80,7 +80,7 @@ spec:
         #   dashboard.trusted_proxies - X-Forwarded-* is honoured only from
         #                             the pod network (Traefik's pods)
         - name: enable-webapp
-          image: nousresearch/hermes-agent:v1.0.7
+          image: nousresearch/hermes-agent:v1.1.1
           command:
             - /opt/hermes/.venv/bin/python
             - -c
@@ -107,7 +107,7 @@ spec:
         # image (image/Dockerfile) is pulled from Harbor on x1
         # (TODO(x1-harbor-trust)).
         - name: install-kubectl
-          image: nousresearch/hermes-agent:v1.0.7
+          image: nousresearch/hermes-agent:v1.1.1
           command: ["sh", "-c", "/opt/data/.local/bin/kubectl version --client 2>/dev/null | grep -q v1.37.3 && echo 'kubectl present' || (mkdir -p /opt/data/.local/bin && curl -fsSL -o /opt/data/.local/bin/kubectl https://dl.k8s.io/release/v1.37.3/bin/linux/amd64/kubectl && chmod +x /opt/data/.local/bin/kubectl)"]
           volumeMounts:
             - { name: data, mountPath: /opt/data }
@@ -117,7 +117,7 @@ spec:
         # bw (a ~100 MB pkg'd Node binary, no unzip in image → python zipfile)
         # only downloads once. TODO(x1-harbor-trust): fold into image/Dockerfile.
         - name: install-vault-tools
-          image: nousresearch/hermes-agent:v1.0.7
+          image: nousresearch/hermes-agent:v1.1.1
           command:
             - sh
             - -c
@@ -142,7 +142,7 @@ spec:
         # refresh each boot so plugin updates deploy on restart. The release
         # declares requires_hermes >=0.21 (image is v0.23.0, OTel bundled).
         - name: install-hermes-otel
-          image: nousresearch/hermes-agent:v1.0.7
+          image: nousresearch/hermes-agent:v1.1.1
           command:
             - sh
             - -c
@@ -213,7 +213,7 @@ spec:
             - { name: data, mountPath: /opt/data }
       containers:
         - name: hermes
-          image: nousresearch/hermes-agent:v1.0.7
+          image: nousresearch/hermes-agent:v1.1.1
           # Keep the image ENTRYPOINT (/init = s6 PID 1); this is the CMD.
           args: ["gateway", "run"]
           ports:
@@ -302,7 +302,7 @@ spec:
           startupProbe:
             httpGet: { path: /health, port: api }
             periodSeconds: 5
-            failureThreshold: 120  # 10 min: a boot after an image or plugin change re-resolves dependencies (took 5+ min on 1.0.7)
+            failureThreshold: 120  # 10 min: a boot after an image or plugin change re-resolves dependencies (took 5+ min on 1.0.7 and 1.1.1)
           livenessProbe:
             httpGet: { path: /health, port: api }
             periodSeconds: 30
