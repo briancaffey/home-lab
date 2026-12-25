@@ -23,7 +23,7 @@ flowchart TD
     H -->|"kubectl 之手<br/>（受限 RBAC）"| K["全集群只读<br/>只能写 inference-club"]
     H -->|"保险库之手<br/>（机器人账号）"| V["Vaultwarden<br/>Automation 集合"]
     H -->|"LLM 调用"| L["LiteLLM<br/>独立密钥、独立预算"]
-    L -->|"qwen4-35b-a3b<br/>（仅本地）"| S["spark vLLM 槽位<br/>Qwen4-35B-A3B FP8"]
+    L -->|"mistral-5-nano<br/>（仅本地）"| S["spark vLLM 槽位<br/>Mistral 5 Nano"]
     H -->|"ChatGPT 订阅<br/>（设备码登录）"| C["OpenAI Codex 提供方"]
     I["iPhone · Hermes 应用"] -->|"仅限 tailnet"| H
     H -.经 hermes-otel 的链路追踪.-> P["W&B Weave · Phoenix · Langfuse<br/>（另外六个已停放）"]
@@ -67,7 +67,7 @@ Hermes 有一个 iOS 应用（测试版），现在我不在电脑前时就靠�
 Hermes 现在能用两类模型，我会根据任务在应用里切换：
 
 - **我的 ChatGPT 订阅。** `hermes auth add openai-codex` 会走一次设备码登录：Pod 打印出一个链接和一个验证码，我在任意设备上批准即可。在没有浏览器的无头 Pod 里也完全行得通。这是前沿模型的选项，花的是我本来就有的订阅，而不是按 token 计费的 API 开销。
-- **spark 上的本地模型。** 从 2026-12-05 起，[spark 的 vLLM 槽位](./inference-fleet.md)放的是 FP8 版 Qwen4-35B-A3B，上下文窗口 256K（Hermes 需要超过 64K，它的种子配置现在声明的是 262144）。它既读文字也读图像，工具调用由 Qwen 自己的解析器处理。在它之前，这个槽位放的是 NVIDIA 的 Nemotron 3.5 Lightning（80K 上下文，约每秒 112 个 token），还有几天是 Inkling 2 Mini。LiteLLM 把它暴露为 `qwen4-35b-a3b`，这是一条**仅限本地**的路由，没有云端降级。如果要给它设置 reasoning effort，可选的只有 `low`、`high`、`xhigh` 或 `off`。如果 spark 宕了，按名字请求它会直接报错，绝不会悄悄把请求发给云端提供方。
+- **spark 上的本地模型。** 从 2026-12-25 起，[spark 的 vLLM 槽位](./inference-fleet.md)放的是 Mistral 5 Nano，上下文窗口 128K（Hermes 需要超过 64K，它的种子配置声明的是 131072）。它既读文字也读图像，支持工具调用和推理。我是在[一次 Hermes 里的智能体试用](../spark/benchmarks.mdx#my-own-agent-trial)之后选它的：同样的任务，它用的时间大约是 Qwen4-35B-A3B 的一半，后者从 2026-12-05 起占着这个槽位。再往前是 NVIDIA 的 Nemotron 3.5 Lightning（80K 上下文，约每秒 112 个 token），还有几天是 Inkling 2 Mini。LiteLLM 把它暴露为 `mistral-5-nano`，这是一条**仅限本地**的路由，没有云端降级。模型本身只认三档 reasoning effort：`low`、`high` 和 `max`。如果 Hermes 要的是 `medium` 或 `xhigh`，槽位会把它换成 `high`。如果 spark 宕了，按名字请求它会直接报错，绝不会悄悄把请求发给云端提供方。
 
 旧的默认模型——NVIDIA 托管的 nemotron-3-super——已被上游下线，现在返回 404，所以新装的实例无论如何都需要一个新默认值。我不在这里写哪个模型是"默认"。我在应用里换得够勤，写下来这页就永远是过时的。
 

@@ -28,7 +28,7 @@ import base from '@site/src/data/qwen4-35b-fp8-vllm.json';
 
 ## 基线
 
-这是 vLLM 上 FP8 版的 Qwen4-35B-A3B，从 2026-12-05 起，这里的一切都由它提供服务。它有 35B 参数，每个 token 激活 3B。
+这是 vLLM 上 FP8 版的 Qwen4-35B-A3B，从 2026-12-05 到 2026-12-25，这里的一切都由它提供服务。之后由 [Mistral 5 Nano](./models.mdx#measured-here) 接班，但我仍拿它当比较的基线。它有 35B 参数，每个 token 激活 3B。
 
 <BarChart
   title="提示词变长，写作速度几乎不变"
@@ -79,8 +79,8 @@ import base from '@site/src/data/qwen4-35b-fp8-vllm.json';
 
 候选名单上的一切都已安装，并且至少在这里跑过一次：
 
-- **[四个模型](./models.mdx#measured-here)**，来自中国、法国和美国。为全家服务的仍然是 Qwen4。
+- **[四个模型](./models.mdx#measured-here)**，来自中国、法国和美国。从 2026-12-25 起，为全家服务的是 Mistral 5 Nano。[我自己的智能体任务](./benchmarks.mdx#my-own-agent-trial)，它用的时间大约是 Qwen4 的一半。
 - **[SGLang](./engines.mdx#who-is-faster-on-a-spark)**，和 vLLM 并列，用同一个 Qwen4 文件测试过。
 - **[一个嵌入模型和一个重排序模型](./embeddings.mdx#running-on-a2)**，跑在 a2 的 RTX 4090 上。
 
-还没做的：[智能体基准测试](./benchmarks.mdx)，以及把搜索切换到新的嵌入模型。后者会给 Spark 还回大约 14 GB。
+还没做的：[公开的智能体基准测试](./benchmarks.mdx#the-suite)，以及把搜索切换到新的嵌入模型。后者会给 Spark 还回大约 14 GB。

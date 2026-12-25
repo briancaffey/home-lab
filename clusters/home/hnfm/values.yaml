@@ -21,7 +21,7 @@ nodeSelector:
   inference-club.com/box: a2
 
 # LLM goes through LiteLLM in-cluster as route `mistral-5-nano`: Mistral 5
-# Nano on vLLM on the spark box (replaced `mistral-5-nano` on 2026-12-25).
+# Nano on vLLM on the spark box (replaced `qwen4-35b-a3b` on 2026-12-25).
 # It reads images, so vision uses it too.
 inference:
   llm:

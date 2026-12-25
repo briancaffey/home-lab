@@ -12,8 +12,8 @@ import BarChart from '@site/src/components/BarChart';
 
 **The quick honest take:** there are three different questions, and each needs its own tool. *How fast is it?* takes minutes to answer and is easy to get right. *Did I break it?* (a bad quantization, a wrong chat template) takes an hour. *How smart is it?* takes a night, and even then the error bars are wider than the gaps people argue about online.
 
-:::note[Status, 2026-12-24]
-Speed is measured for [all four models](./models.mdx#measured-here). The agentic suite below is a plan. I haven't run any of it yet, and the setup hasn't been tested here.
+:::note[Status, 2026-12-25]
+Speed is measured for [all four models](./models.mdx#measured-here). I've also run [a small agent trial of my own](#my-own-agent-trial), and it decided which model serves the house. The public suite below is still a plan. I haven't run any of it yet, and the setup hasn't been tested here.
 :::
 
 ## How an agentic benchmark works
@@ -46,8 +46,8 @@ I wanted to know how a small open model could look so close to the frontier. The
     {label: 'Claude Opus 5.6', value: 73.7, note: 'Closed model', muted: true},
     {label: 'GPT-6.3 Astra', value: 66.2, note: 'Closed model', muted: true},
     {label: 'Mistral 5 Flash', value: 44.4, note: 'Open weights, 422B parameters. Too big for a Spark.'},
-    {label: 'Mistral 5 Nano', value: 33.8, note: 'Open weights, 95B parameters with 7B active'},
-    {label: 'Qwen4-35B-A3B', value: 21.7, note: 'Open weights. What my Spark runs today.'},
+    {label: 'Mistral 5 Nano', value: 33.8, note: 'Open weights, 95B parameters with 7B active. What my Spark runs today.'},
+    {label: 'Qwen4-35B-A3B', value: 21.7, note: 'Open weights. What my Spark ran until 2026-12-25.'},
   ]}
   max={100}
   caption="Same harness (mini-swe-agent) for every row. Blue: open weights. Gray: closed frontier models."
@@ -55,11 +55,25 @@ I wanted to know how a small open model could look so close to the frontier. The
 
 On [Mistral's own 301-task benchmark](https://mistral.ai/news/mistral-5), Nano scores 66.7 against 75.5 for Opus 5.5. That looks like a near tie. I couldn't find a public copy of that benchmark, so nobody outside can check it. On the independent test above, Nano gets less than half of what Opus 5.6 gets. Both can be true. Easy tasks bunch every model near the top and hard ones pull them apart.
 
-The other half of the story is just as real: 33.8 is **well above** the 21.7 of the model I run now.
+The other half of the story is just as real: 33.8 is **well above** the 21.7 of Qwen4, the model I was running when I looked this up.
+
+## My own agent trial
+
+Before giving Mistral 5 Nano the house, I wanted to see it work, not only score. So I wrote seven jobs from my own repo and gave each one to both models twice. They ran in sandboxed Hermes 1.0.7 containers, three at a time, with a 25-minute cap per job.
+
+| | Mistral 5 Nano | Qwen4-35B-A3B |
+|---|---|---|
+| Jobs passed | 13 of 14 | 13 of 14 |
+| Total job time | **98 min** | 189 min |
+| Hit the time limit | 0 | 2 |
+
+On the 12 jobs both models finished, Mistral also wrote about a third fewer tokens. That's part of why it's quicker: it writes faster *and* says less.
+
+**What this proves, and what it doesn't.** Nearly twice as fast is a big gap, and it showed up in almost every job. The equal score is weaker evidence. With two tries per job, 13 against 13 doesn't show that the two are equally good. Qwen4's writing was more detailed in the samples. On 2026-12-25 [every app moved over](../ai/inference-fleet.md#swapping-the-model-without-touching-every-app), so daily use is now the longer test.
 
 ## What my Spark can afford
 
-The Spark's speed changes the plan, so here's the arithmetic with my own numbers (Qwen4-35B-A3B on vLLM):
+The Spark's speed changes the plan, so here's the arithmetic with my own numbers. They're from Qwen4-35B-A3B on vLLM, so I'll redo them for Mistral before the first run:
 
 | Parallel tasks | Speed per task | Tokens possible in a 15-minute task |
 |---|---|---|

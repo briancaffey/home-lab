@@ -15,8 +15,8 @@ import s3 from '@site/src/data/qwen4-35b-fp8-sglang-mtp3.json';
 
 **先说句实话：** 我加入 SGLang 是为了弄懂推理引擎是怎么工作的，而不是因为我需要更快。结果在我的 Spark 上，它写得稍快一些，而 vLLM 读提示词更快。两年来它们一直在互相借鉴最好的点子，所以老博客文章里所谓的"区别"大多已经消失了。剩下的那些值得弄明白。
 
-:::note[状态，2026-12-24]
-两者都已安装在 Spark 上，也都跑过同一个 Qwen4 文件。提供服务的是 vLLM。SGLang 平时缩到零，需要时再启动，因为一次只装得下一个模型。
+:::note[状态，2026-12-25]
+两者都已安装在 Spark 上，也都跑过同一个 Qwen4 文件。提供服务的是 vLLM。从 2026-12-25 起，它服务的换成了 [Mistral 5 Nano](./models.mdx#mistral-5-nano)，所以本页的所有对比说的都是 Qwen4，也就是两个引擎都跑过的那个模型。SGLang 平时缩到零，需要时再启动，因为一次只装得下一个模型。
 :::
 
 ## 引擎到底在做什么
@@ -58,7 +58,7 @@ flowchart LR
 其中两点在 Spark 上的表现不一样：
 
 - **主机内存这一层缓存在这里应该收益很小。** 在 Spark 上，主机内存和 GPU 内存是同一块物理内存。有意思的是 NVMe 硬盘那一层。这是我的推断，而且很容易验证。
-- **对混合架构模型来说，基数树没那么重要。** Qwen4 把注意力层和循环层混在一起。一个前缀只能复用到某个已保存的[循环状态检查点](https://docs.sglang.io/docs/advanced_features/hybrid_cache_checkpoints)为止。我的 vLLM 从它那一侧显示了同样的事：它报告的缓存块是 2,176 个 token，所以比这更短的共享前缀什么也省不了。
+- **对混合架构模型来说，基数树没那么重要。** Qwen4 把注意力层和循环层混在一起。一个前缀只能复用到某个已保存的[循环状态检查点](https://docs.sglang.io/docs/advanced_features/hybrid_cache_checkpoints)为止。跑 Qwen4 时，我的 vLLM 从它那一侧显示了同样的事：它报告的缓存块是 2,176 个 token，所以比这更短的共享前缀什么也省不了。
 
 ## 在 Spark 上谁更快？ {#who-is-faster-on-a-spark}
 
@@ -149,5 +149,5 @@ flowchart LR
 - **镜像：** `lmsysorg/sglang:qwen4`，按 digest 固定。它是 arm64 的，带 CUDA 13.0，与 Spark 的 580 驱动匹配，而且 SGLang 为我已有的检查点发布了一份 [Spark 配方](https://docs.sglang.io/cookbook/autoregressive/Qwen/Qwen4-35B-A3B)。Muse Glimmer 需要另一个 SGLang 镜像。
 - **内存设置在这里是另一个意思。** vLLM 的设置是整台机器的一个比例。SGLang 的 `--mem-fraction-static` 针对的是启动时*空闲*的内存，在我的 Spark 上大约 90 GB。设为 0.60 时它无法启动，0.75 就可以。
 - **健康检查会运行模型。** SGLang 的 `/health` 默认会生成一个 token。引擎忙的时候，这对 Kubernetes 来说太慢，于是 pod 被标记为未就绪。`SGLANG_ENABLE_HEALTH_ENDPOINT_GENERATION=false` 可以关掉它。
-- **自己设定缓存精度。** SGLang 默认把这个模型的 KV 缓存设为[这颗芯片上的 4 位](https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/arg_groups/model_overrides/qwen4_exp.py)，而我的 vLLM 用的是 8 位。我把两边都设为 8 位，否则对比不公平。
+- **自己设定缓存精度。** SGLang 默认把这个模型的 KV 缓存设为[这颗芯片上的 4 位](https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/arg_groups/model_overrides/qwen4_exp.py)，而我给它配的 vLLM 用的是 8 位。我把两边都设为 8 位，否则对比不公平。
 - **一个没有咬到我的 bug。** 有人报告使用 Qwen4 时，[被引用的工具调用会被当成真正的调用](https://github.com/sgl-project/sglang/issues/57895)。我只测了一次，通过了，但这不足以说明它已经修好。

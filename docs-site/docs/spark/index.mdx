@@ -28,7 +28,7 @@ A DGX Spark is one NVIDIA GB10 chip with 128 GB of memory shared by the CPU and 
 
 ## The baseline
 
-This is Qwen4-35B-A3B in FP8 on vLLM, the model that has been serving everything here since 2026-12-05. It has 35B parameters with 3B active per token.
+This is Qwen4-35B-A3B in FP8 on vLLM, the model that served everything here from 2026-12-05 to 2026-12-25. [Mistral 5 Nano](./models.mdx#measured-here) has taken over since, but this is still the baseline I compare against. It has 35B parameters with 3B active per token.
 
 <BarChart
   title="Writing speed barely changes with a longer prompt"
@@ -77,8 +77,8 @@ What I take from this:
 
 Everything on the shortlist is installed and has run here at least once:
 
-- **[Four models](./models.mdx#measured-here)**, from China, France and the US. Qwen4 is still the one that serves the house.
+- **[Four models](./models.mdx#measured-here)**, from China, France and the US. Since 2026-12-25 Mistral 5 Nano is the one that serves the house. It did [my own agent jobs](./benchmarks.mdx#my-own-agent-trial) in about half the time Qwen4 needed.
 - **[SGLang](./engines.mdx#who-is-faster-on-a-spark)**, next to vLLM, tested on the same Qwen4 file.
 - **[An embedder and a reranker](./embeddings.mdx#running-on-a2)** on a2's RTX 4090.
 
-Still open: the [agentic benchmarks](./benchmarks.mdx), and moving search over to the new embedder. That would give about 14 GB back to the Spark.
+Still open: the [public agentic benchmarks](./benchmarks.mdx#the-suite), and moving search over to the new embedder. That would give about 14 GB back to the Spark.

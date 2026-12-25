@@ -15,8 +15,8 @@ import s3 from '@site/src/data/qwen4-35b-fp8-sglang-mtp3.json';
 
 **The quick honest take:** I'm adding SGLang to learn how an inference engine works, not because I needed the speed. It turned out to be a bit faster at writing on my Spark, while vLLM is faster at reading prompts. The two have copied each other's best ideas for two years, so most of what the old blog posts call "the difference" is gone. What's left is worth understanding.
 
-:::note[Status, 2026-12-24]
-Both are installed on the Spark and both have run the same Qwen4 file. vLLM is the one serving. SGLang is scaled to zero until I want it, because only one model fits at a time.
+:::note[Status, 2026-12-25]
+Both are installed on the Spark and both have run the same Qwen4 file. vLLM is the one serving. Since 2026-12-25 it serves [Mistral 5 Nano](./models.mdx#mistral-5-nano) instead, so every comparison on this page is about Qwen4, the model both engines ran. SGLang is scaled to zero until I want it, because only one model fits at a time.
 :::
 
 ## What an engine actually does
@@ -58,7 +58,7 @@ Continuous batching, paged KV cache, prefix caching, chunked prefill, overlapped
 Two of those play out differently on a Spark:
 
 - **A host-RAM cache tier should gain very little here.** On the Spark, host RAM and GPU memory are the same physical memory. The interesting tier is the NVMe drive. That is my inference, and it's easy to test.
-- **The radix tree matters less for hybrid models.** Qwen4 mixes attention with recurrent layers. A prefix is only reusable up to a saved [recurrent-state checkpoint](https://docs.sglang.io/docs/advanced_features/hybrid_cache_checkpoints). My vLLM shows the same thing from its side: it reports a cache block of 2,176 tokens, so a shared prefix shorter than that saves nothing.
+- **The radix tree matters less for hybrid models.** Qwen4 mixes attention with recurrent layers. A prefix is only reusable up to a saved [recurrent-state checkpoint](https://docs.sglang.io/docs/advanced_features/hybrid_cache_checkpoints). With Qwen4, my vLLM showed the same thing from its side: it reported a cache block of 2,176 tokens, so a shared prefix shorter than that saved nothing.
 
 ## Who is faster on a Spark?
 
@@ -146,5 +146,5 @@ Going deeper than counters:
 - **Image:** `lmsysorg/sglang:qwen4`, pinned by digest. It is arm64 with CUDA 13.0, which matches the Spark's 580 driver, and SGLang publishes a [Spark recipe](https://docs.sglang.io/cookbook/autoregressive/Qwen/Qwen4-35B-A3B) for the checkpoint I already had. Muse Glimmer needs a different SGLang image.
 - **The memory setting means something else here.** vLLM's is a share of the whole machine. SGLang's `--mem-fraction-static` applies to what was *free* when it started, about 90 GB on my Spark. At 0.60 it wouldn't start. At 0.75 it does.
 - **The health check runs the model.** By default SGLang's `/health` generates a token. When the engine was busy, that was too slow for Kubernetes, which marked the pod as not ready. `SGLANG_ENABLE_HEALTH_ENDPOINT_GENERATION=false` turns it off.
-- **Set the cache precision yourself.** SGLang defaults this model's KV cache to [4-bit on this chip](https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/arg_groups/model_overrides/qwen4_exp.py), while my vLLM uses 8-bit. I set 8-bit on both, or the comparison would be unfair.
+- **Set the cache precision yourself.** SGLang defaults this model's KV cache to [4-bit on this chip](https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/arg_groups/model_overrides/qwen4_exp.py), while my vLLM setup for it used 8-bit. I set 8-bit on both, or the comparison would be unfair.
 - **A bug that didn't bite.** There's a report of [quoted tool calls being treated as real ones](https://github.com/sgl-project/sglang/issues/57895) with Qwen4. My one test of it passed, which isn't enough to call it fixed.

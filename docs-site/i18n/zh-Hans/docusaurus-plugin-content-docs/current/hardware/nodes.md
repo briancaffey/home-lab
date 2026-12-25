@@ -102,7 +102,7 @@ t430 在 `kubectl get nodes` 里显示为 `Ready`，我差点就打了勾、翻�
 
 ## spark —— arm64 节点
 
-一台 NVIDIA DGX Spark：arm64 架构、GB10 芯片，以及 **128 GB 由 GPU 和 CPU 共享的统一内存**，这让它装得下 4090 装不下的模型。它与其他节点有几处不同：不同的 CPU 架构（镜像必须是多架构的才能在它上面运行）、不同的子网，以及经常离线。集群把它当作专用节点，不在它上面运行任何关键服务。它的主要工作是实验室的本地 LLM 槽位，从 2026 年 12 月起放的是 [FP8 版 Qwen4-35B-A3B](/ai/inference-fleet)，也就是 [Hermes](/ai/hermes) 不用我的 ChatGPT 订阅时所用的模型。这个模型要占 spark 约 70% 的内存，所以以前住在这里的大图像模型都停放了：[Qwen-Image 2.1](/ai/qwen-image) 从 11 月起，[FLUX 3 Image Klein](/ai/flux3-klein)（bf16 版和 NVIDIA NIM 版）从 12 月起，Klein 的服务也随之搬到了 a1。音乐生成和语音转文字仍和 LLM 一起跑在 spark 上。spark 仍然走 WiFi，而 WiFi 会截断几个 GB 的下载，所以换模型之前，模型权重和镜像会先预先放到节点上，而不是在启动时拉取。
+一台 NVIDIA DGX Spark：arm64 架构、GB10 芯片，以及 **128 GB 由 GPU 和 CPU 共享的统一内存**，这让它装得下 4090 装不下的模型。它与其他节点有几处不同：不同的 CPU 架构（镜像必须是多架构的才能在它上面运行）、不同的子网，以及经常离线。集群把它当作专用节点，不在它上面运行任何关键服务。它的主要工作是实验室的本地 LLM 槽位，从 2026-12-25 起放的是 [Mistral 5 Nano](/ai/inference-fleet)，也就是 [Hermes](/ai/hermes) 不用我的 ChatGPT 订阅时所用的模型。LLM 要占 spark 约三分之二的内存，所以以前住在这里的大图像模型都停放了：[Qwen-Image 2.1](/ai/qwen-image) 从 11 月起，[FLUX 3 Image Klein](/ai/flux3-klein)（bf16 版和 NVIDIA NIM 版）从 12 月起，Klein 的服务也随之搬到了 a1。音乐生成和语音转文字仍和 LLM 一起跑在 spark 上。spark 仍然走 WiFi，而 WiFi 会截断几个 GB 的下载，所以换模型之前，模型权重和镜像会先预先放到节点上，而不是在启动时拉取。
 
 12 月我还把旧一代的模型从 spark 的磁盘上删掉了：Ripple-65B、Nemotron 3 Nano、Nemotron Omni、Bolt、Qwen-Image 2.1 和 Qwen3.6-27B，大约 420 GB。它们的 overlay 还留在 git 里，但现在要用回其中任何一个，都得重新下载。
 
