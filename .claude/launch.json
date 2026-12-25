@@ -18,6 +18,21 @@
         "cd ~/git/clusterscape && NEXT_PUBLIC_BRIDGE_URL=http://localhost:4301 npm run dev"
       ],
       "port": 4300
+    },
+    {
+      "name": "docs-site",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "docs-site",
+        "run",
+        "start",
+        "--",
+        "--port",
+        "3417",
+        "--no-open"
+      ],
+      "port": 3417
     }
   ]
 }
