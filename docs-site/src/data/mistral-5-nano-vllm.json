@@ -1,0 +1,86 @@
+{
+ "label": "Mistral 5 Nano 8-bit trunk / vLLM fork",
+ "model": "mistral-5-nano",
+ "date": "2026-12-24",
+ "output_tokens": 256,
+ "repeats": 3,
+ "context": [
+  {
+   "target": 1000,
+   "prompt_tokens": 952,
+   "ttft_s": 0.657,
+   "prefill_tok_s": 1463.729,
+   "decode_tok_s": 59.945,
+   "e2e_s": 4.911,
+   "decode_min": 50.17,
+   "decode_max": 60.58,
+   "ttft_best_s": 0.65,
+   "throttled": false
+  },
+  {
+   "target": 8000,
+   "prompt_tokens": 7821,
+   "ttft_s": 2.744,
+   "prefill_tok_s": 2850.711,
+   "decode_tok_s": 42.325,
+   "e2e_s": 8.459,
+   "decode_min": 42.22,
+   "decode_max": 59.48,
+   "ttft_best_s": 2.434,
+   "throttled": false
+  },
+  {
+   "target": 32000,
+   "prompt_tokens": 30423,
+   "ttft_s": 9.691,
+   "prefill_tok_s": 3139.388,
+   "decode_tok_s": 42.412,
+   "e2e_s": 15.703,
+   "decode_min": 37.63,
+   "decode_max": 43.32,
+   "ttft_best_s": 8.768,
+   "throttled": false
+  },
+  {
+   "target": 100000,
+   "prompt_tokens": 90219,
+   "ttft_s": 30.447,
+   "prefill_tok_s": 2960.441,
+   "decode_tok_s": 42.903,
+   "e2e_s": 36.267,
+   "decode_min": 41.57,
+   "decode_max": 44.32,
+   "ttft_best_s": 30.305,
+   "throttled": false
+  }
+ ],
+ "load": [
+  {
+   "concurrency": 2,
+   "total_tok_s": 62.41,
+   "per_request_decode_tok_s": 35.9,
+   "ttft_s": 1.123
+  },
+  {
+   "concurrency": 4,
+   "total_tok_s": 96.1,
+   "per_request_decode_tok_s": 34.948,
+   "ttft_s": 2.017
+  }
+ ],
+ "cached": {
+  "prompt_tokens": 30709,
+  "cold_ttft_s": 9.821,
+  "warm_ttft_s": 0.775
+ },
+ "speculative": {
+  "acceptance": 0.463,
+  "accepted_per_draft": 1.39
+ },
+ "natural_tok_s": {
+  "code": 42.9,
+  "prose": 40.8,
+  "maths": 51.6,
+  "all": 45.1
+ }
+}

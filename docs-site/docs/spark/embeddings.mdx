@@ -1,0 +1,119 @@
+---
+title: "Embedding Models for RAG"
+sidebar_label: "Embedding models"
+description: Which open embedding models are worth running on an RTX 4090 at the end of 2026, how to read their scores, and how the pair I picked runs on my own documents.
+tags: [ai, embeddings, rag, reranker, a2]
+repo_path: services/
+---
+
+import BarChart from '@site/src/components/BarChart';
+
+# Embedding Models for RAG
+
+**The quick honest take:** an embedding model turns text into a list of numbers so that similar meanings land close together. It's the search half of RAG (retrieval-augmented generation): find the right paragraphs first, then let the language model answer from them. A great LLM with bad retrieval gives confident answers from the wrong page. The surprise in this research was that a **small embedder plus a small reranker beats a big embedder alone**, and uses a third of the memory.
+
+:::note[Status, 2026-12-24]
+My first pick, the Nemotron 1B embedder and reranker, is running on a2. The quality scores below are still published numbers. My own test so far is small.
+:::
+
+## Running on a2
+
+Both models share a2's RTX 4090, each in its own vLLM server.
+
+| What I measured | Result |
+|---|---|
+| GPU memory, both models | about 5.8 GB |
+| Turning documents into vectors | 148 chunks per second |
+| Turning one question into a vector | 7 ms |
+| Reranking 10 candidates | 73 ms |
+| Right document first, 7 questions about this repo's docs | 7 of 7, with and without the reranker |
+
+That last row says the setup works, not that it's good. Seven questions that the embedder already gets right can't show what the reranker adds. The test is [`scripts/rag-smoke.py`](https://github.com/briancaffey/home-lab/blob/main/scripts/rag-smoke.py), and the [bigger one](#how-ill-choose) is still to do. Nothing uses the new pair yet.
+
+The two have to be stopped before TRELLIS.2 or LTX-2.5 runs, since each of those wants nearly the whole card.
+
+## What it would replace
+
+The older embedder is still running too: NVIDIA's `llama-embed-nemotron-8b`, on the Spark. Two reasons to replace it:
+
+1. **It holds about 14 GB on the Spark**, the one machine where I want every gigabyte for the LLM. a2's RTX 4090 is idle much of the time.
+2. **Its licence is non-commercial**, and its successors allow commercial use.
+
+## The shortlist
+
+All of these fit a 24 GB RTX 4090 at full BF16 precision. Sizes come from the Hugging Face API. The memory figures are estimates.
+
+| Model | Weights | Est. VRAM | Reads | Max tokens / dimensions | Licence |
+|---|---|---|---|---|---|
+| [Nemotron-3-Embed-8B](https://huggingface.co/nvidia/Nemotron-3-Embed-8B-BF16) | 15.9 GB | 18–20 GB | text | 32K / 4096 | OpenMDW-1.1 |
+| [Nemotron-3.5-Embed-8B](https://huggingface.co/nvidia/Nemotron-3.5-Embed-8B-BF16) | 16.8 GB | 19–21 GB | text, images | 32K / 4096 | OpenMDW-1.1 |
+| [Nemotron-3.5-Embed-1B](https://huggingface.co/nvidia/Nemotron-3.5-Embed-1B-BF16) | 3.1 GB | 4–6 GB | text, images | 32K / 2048 | OpenMDW-1.1 |
+| [Octen-Embedding-4B](https://huggingface.co/Octen/Octen-Embedding-4B) | 8.0 GB | 10–12 GB | text | 32K / 2560 | Apache-2.0 |
+| [Qwen3-Embedding-4B](https://huggingface.co/Qwen/Qwen3-Embedding-4B) | 8.0 GB | 10–12 GB | text | 32K / 2560 | Apache-2.0 |
+| [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) | 1.5 GB | 2–3 GB | text, images, audio, video | 8K / 768 | Apache-2.0 |
+
+NVIDIA also publishes 4-bit NVFP4 builds. They need a Blackwell GPU, so they won't run on a 4090.
+
+## How they score
+
+<BarChart
+  title="Retrieval quality on private test sets (RTEB private, nDCG@10)"
+  rows={[
+    {label: 'Nemotron 8B (3 / 3.5)', value: 86.13, note: 'Public sets: 74.57'},
+    {label: 'Octen 8B', value: 81.57, note: 'Public sets: 75.36, the highest here. Not on my shortlist: shown for the public-to-private drop.'},
+    {label: 'Nemotron 1B (3 / 3.5)', value: 81.5, note: 'Public sets: 68.60'},
+    {label: 'Octen 4B', value: 79.42, note: 'Public sets: 73.31'},
+    {label: 'Qwen3-Embedding 8B', value: 78.38, note: 'Public sets: 69.37'},
+    {label: 'Qwen3-Embedding 4B', value: 77.11, note: 'Public sets: 67.07'},
+  ]}
+  max={100}
+  caption="Higher is better, out of 100. Mostly from NVIDIA's own report, which mixes leaderboard exports with NVIDIA's runs. Averages were rechecked against the MTEB results repository."
+/>
+
+Source: [NVIDIA's Nemotron 3.5 retrieval report](https://arxiv.org/html/2612.02850). It ranks NVIDIA's models, so read it with that in mind. The best outside check I found is from Perplexity, a competitor. Its [own tests](https://arxiv.org/html/2610.38854) put Nemotron-3-Embed-8B level with Voyage's paid model, 80.0 to 79.9.
+
+**Why "private" matters.** The classic leaderboard, MTEB, uses public test sets, and public test sets leak into training data. [RTEB](https://huggingface.co/blog/rteb) added private ones. Octen-8B beats Nemotron-8B on public data and trails it by 4.6 points on private data, which is the pattern you'd expect from overfitting. Private isn't perfect either: MTEB [took the private column down](https://github.com/embeddings-benchmark/mteb/issues/3934) in January 2026 because one co-developer, Voyage, had access to the data.
+
+## The second stage: a reranker
+
+An embedder reads the question and the document separately, which makes it fast enough to search millions of chunks. A reranker reads them *together*, which is slower and much more accurate. So you use both: fetch 50 candidates, then rerank them.
+
+<BarChart
+  title="What a reranker adds (ViDoRe v3.1, average over four retrievers)"
+  rows={[
+    {label: 'No reranker', value: 45.43, note: 'The first-stage average', muted: true},
+    {label: 'bge-reranker-v2-m3', value: 46.6, note: 'The old default choice'},
+    {label: 'Qwen3-VL-Reranker 2B', value: 55.14, note: '4.3 GB of weights'},
+    {label: 'Nemotron-3.5-Rerank 1B', value: 58.35, note: '3.1 GB of weights'},
+    {label: 'Qwen3-VL-Reranker 8B', value: 59.17},
+    {label: 'Nemotron-3.5-Rerank 8B', value: 60.49, note: '16.8 GB of weights'},
+  ]}
+  caption="nDCG@10 on page-image documents, from the same NVIDIA report. ViDoRe tests visual documents, so plain text may behave differently."
+/>
+
+In NVIDIA's four-benchmark average, the 1B embedder with the 1B reranker scores 71.89. The 8B embedder on its own scores 68.06. The small pair is 6.2 GB of weights. There is counter-evidence for plain text: a commenter on [NVIDIA's blog](https://huggingface.co/blog/nvidia/nemotron-retriever-world-class-agentic-retrieval) reports Qwen's 8B reranker ahead on text-only BEIR. That's one more reason to test on my own files.
+
+## My picks
+
+1. **Running now: Nemotron-3.5-Embed-1B + Nemotron-3.5-Rerank-1B on a2.** Small, recent, reads page images, and leaves most of the card free.
+2. **Best single model: Nemotron-3-Embed-8B**, or the 3.5 version if page images matter. Either one mostly fills the card, so a2 couldn't run TRELLIS.2 or LTX-2.5 at the same time.
+3. **Independent alternative: Octen-Embedding-4B.** Apache-2.0 and not from NVIDIA, which makes it the useful third point in a comparison.
+4. **Tiny: EmbeddingGemma 2**, if I want one next to everything else.
+
+All of them run on vLLM in pooling mode. SGLang documents only some of them so far.
+
+## How I'll choose
+
+Public scores say which models to try. Only my own documents can say which to keep:
+
+1. Take 1,000 to 2,000 real chunks from this repo and my Paperless archive.
+2. Have the local LLM write about 200 questions those chunks answer. Check 50 by hand. Add exact-match questions such as hostnames and error strings, because embedders are weak at those.
+3. Index each model into its own Milvus collection with exact search, so index settings don't blur the result.
+4. Compare **Recall@10** (did we find it at all?), **MRR** (how high was the first hit?) and **nDCG@10** (is the order good?), with and without the reranker, plus queries per second.
+
+## Things that will bite
+
+- **A new model means re-indexing everything.** Vectors from different models can't be compared. Build a second collection, compare, then switch.
+- **Prefixes are part of the model.** Nemotron expects `query: ` and `passage: ` in front of the text. vLLM's OpenAI-style endpoint doesn't add them, so forgetting them just makes search worse with no error. Its `/v2/embed` endpoint does add them, and I checked that the vectors match.
+- **Big vectors cost memory.** A million 4096-dimension vectors is about 16 GB before any index. At 1024 dimensions it's about 4 GB.
+- **Keep keyword search.** Combining embeddings with BM25 catches the exact strings that embeddings miss, and Milvus has it built in.

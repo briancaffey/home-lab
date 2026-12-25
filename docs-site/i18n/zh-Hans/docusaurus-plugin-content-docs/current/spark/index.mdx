@@ -1,0 +1,86 @@
+---
+title: "Spark 实验室：一台 DGX Spark 能做什么？"
+sidebar_label: 概览
+description: 我这台 DGX Spark 上语言模型的实测速度、它的瓶颈在哪，以及四个模型、两个引擎和一对嵌入模型在它上面的对比。
+tags: [ai, inference, spark, benchmarks]
+repo_path: scripts/llm-bench.py
+---
+
+import BarChart from '@site/src/components/BarChart';
+import base from '@site/src/data/qwen4-35b-fp8-vllm.json';
+
+# Spark 实验室：一台 DGX Spark 能做什么？
+
+**先说句实话：** DGX Spark 的内存很大，但内存速度不快。它装得下任何游戏显卡都装不下的模型，写答案的速度跟得上舒服的阅读节奏，但不是瞬间出结果。这个板块是我的一次尝试：用测量来代替关于它的各种看法。哪些模型值得跑，用哪个引擎跑，结果和别人公布的数字相比又如何。
+
+| 页面 | 它回答的问题 |
+|---|---|
+| [挑选模型](./models.mdx) | 哪些开放模型装得下，我会先试哪个？ |
+| [vLLM 与 SGLang](./engines.mdx) | 引擎内部发生了什么，我怎么观察它？ |
+| [嵌入模型](./embeddings.mdx) | 搜索和 RAG 该用什么来驱动？ |
+| [基准测试](./benchmarks.mdx) | 模型是怎么打分的，我在家能跑什么？ |
+
+## 这台机器 {#the-machine}
+
+一台 DGX Spark 就是一颗 NVIDIA GB10 芯片，加上由 CPU 和 GPU 共享的 128 GB 内存，其中大约 121 GB 可用。决定速度的数字是内存带宽，大约每秒 273 GB。
+
+**为什么是带宽说了算。** 要写出一个 token，芯片必须把这个 token 用到的每个权重都读一遍。一个权重有 70 GB 的稠密模型，每秒最多只能读四遍，所以不用技巧的话，它不可能超过每秒四个 token。同样是 70 GB 的混合专家模型，每个 token 可能只碰 5 GB。所以在这台机器上，有用的问题不是"模型有多大？"，而是"其中有多少是*激活*的？"
+
+## 基线
+
+这是 vLLM 上 FP8 版的 Qwen4-35B-A3B，从 2026-12-05 起，这里的一切都由它提供服务。它有 35B 参数，每个 token 激活 3B。
+
+<BarChart
+  title="提示词变长，写作速度几乎不变"
+  unit="tok/s"
+  rows={base.context.map((r) => ({
+    label: `${Math.round(r.prompt_tokens / 1000)}K token 的提示词`,
+    value: Math.round(r.decode_tok_s * 10) / 10,
+    note: `${base.repeats} 次运行的范围：${r.decode_min} 到 ${r.decode_max} tok/s`,
+  }))}
+  caption="一次只处理一个请求时的解码速度，3 次运行的中位数。测量于 2026-12-24。"
+  tableLabel="以表格显示"
+/>
+
+<BarChart
+  title="等待第一个 token 的时间则会变"
+  unit="s"
+  rows={[
+    ...base.context.map((r) => ({
+      label: `${Math.round(r.prompt_tokens / 1000)}K token，新提示词`,
+      value: Math.round(r.ttft_s * 10) / 10,
+      note: `读取提示词的速度约为 ${Math.round(r.prefill_tok_s).toLocaleString('en-US')} tok/s`,
+    })),
+    {
+      label: `${Math.round(base.cached.prompt_tokens / 1000)}K token，之前见过`,
+      value: Math.round(base.cached.warm_ttft_s * 10) / 10,
+      note: `同一个提示词发送两次：第一次用了 ${base.cached.cold_ttft_s.toFixed(1)} s`,
+      muted: true,
+    },
+  ]}
+  caption="首 token 延迟。灰色条是前缀缓存在起作用。"
+  tableLabel="以表格显示"
+/>
+
+我从中得出的结论：
+
+- **每秒大约 38 到 40 个 token，不管提示词是 1K 还是 90K token。** 这个模型的 40 层里只有 10 层使用全注意力，所以写作时长上下文的代价很小。
+- **一个全新的 90K 提示词大约要读 21 秒。** 之后就靠前缀缓存出大力了：一个已经见过的 31K 提示词，0.4 秒就能开始回答。智能体每一轮都会重发全部历史，所以对智能体工作来说，缓存比原始速度更重要。
+- **并行请求共享这台机器。** 同时两个请求，总计 55 tok/s；四个，总计 84。这时四个请求各自大约以 24 tok/s 的速度输出。
+- **推测的猜测命中不到一半。** 模型向前猜三个 token，47% 被接受。在 SGLang 上，[只向前猜一个反而更快](./engines.mdx#who-is-faster-on-a-spark)。
+
+**怎么测的：** [`scripts/llm-bench.py`](https://github.com/briancaffey/home-lab/blob/main/scripts/llm-bench.py)，在 Spark 上对着线上服务运行，当时服务没有其他负载。它发送来自本站和本仓库的真实文本，每个提示词都以一个随机 ID 开头，这样什么都不会命中缓存；它在温度 0 下请求 256 个 token，每个数据点重复三次。它只用 OpenAI 风格的 API，所以同一条命令可以测这个板块里的每个引擎和模型。整个过程中，语音模型和当前的嵌入模型一直加载在同一台机器上。
+
+:::warning[🔥 War story]
+**GPU 悄悄丢掉了大部分速度，而且没有任何东西报告这件事。** 在这些测试期间，Spark 的 GPU 会突然掉到正常速度的几分之一，每次持续一分钟左右。一个纯粹的矩阵乘法循环从 94 TFLOPS 掉到 11，却没有显示任何降频原因。我排除了语音模型、嵌入模型、下载任务和 CPU。其他用户描述过[同样的掉速](https://forums.developer.nvidia.com/t/dgx-spark-performance-degradation-gpu-power-draw-issue/361294)，也有[一个解决办法](https://forums.developer.nvidia.com/t/is-your-gb10-stuck-in-low-power-mode-a-free-45-second-check-healthy-vs-stuck-numbers-and-the-power-drain-fix/387029)：关机、拔掉电源、等一会儿、再开机。断电 20 分钟之后，读取提示词的速度从大约 2,900 tok/s 升到大约 4,800。当晚晚些时候，连续 15 次运行都保持在 3,700 到 5,100 之间。这说明情况好转了，但不能证明问题已经消失，所以我的测试脚本现在会标出疑似降频的运行。
+:::
+
+## 目前的状态
+
+候选名单上的一切都已安装，并且至少在这里跑过一次：
+
+- **[四个模型](./models.mdx#measured-here)**，来自中国、法国和美国。为全家服务的仍然是 Qwen4。
+- **[SGLang](./engines.mdx#who-is-faster-on-a-spark)**，和 vLLM 并列，用同一个 Qwen4 文件测试过。
+- **[一个嵌入模型和一个重排序模型](./embeddings.mdx#running-on-a2)**，跑在 a2 的 RTX 4090 上。
+
+还没做的：[智能体基准测试](./benchmarks.mdx)，以及把搜索切换到新的嵌入模型。后者会给 Spark 还回大约 14 GB。

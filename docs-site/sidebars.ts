@@ -20,6 +20,9 @@ const sidebars: SidebarsConfig = {
     {type: 'category', label: 'Inference & AI', items: [
       'ai/inference-fleet', 'ai/flux3-klein', 'ai/qwen-image', 'ai/trellis2', 'ai/nano-edge-tts', 'ai/litellm', 'ai/rampart', 'ai/hermes', 'ai/code-server',
     ]},
+    {type: 'category', label: 'The Spark Lab', items: [
+      'spark/index', 'spark/models', 'spark/engines', 'spark/embeddings', 'spark/benchmarks',
+    ]},
     {type: 'category', label: 'Data / Orchestration', items: [
       'data/dagster',
       'data/dagster-projects',

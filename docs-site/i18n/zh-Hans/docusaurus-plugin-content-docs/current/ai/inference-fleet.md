@@ -75,13 +75,15 @@ NVIDIA 的语音 NIM，Magpie TTS 和 Studio Voice，搬过好几次家：先是
 
 **spark 只有一个 LLM 槽位。** spark 只有一块 GB10，所以一个 vLLM Deployment——`spark-llm`——一次只服务一个模型。每个模型是 [`services/vllm/models/`](https://github.com/briancaffey/home-lab/tree/main/services/vllm/models) 下的一个小 overlay，而 [`services/vllm/active/`](https://github.com/briancaffey/home-lab/blob/main/services/vllm/active/kustomization.yaml) 指向当前加载的那一个。换模型就是改那一行然后 push。这个槽位一直很忙：2026 年 11 月从 Ripple-65B Preview 换成 NVIDIA 的 Nemotron 3.5 Lightning，2026-12-02 换成 Inkling 2 Mini 跑了几天，2026-12-05 又换成了 **FP8 版 Qwen4-35B-A3B**，也就是现在在跑的这个。
 
-Qwen4-35B-A3B 是一个混合式混合专家（MoE）模型：总共 35B 参数，每个 token 激活 3B，外加一张 20B 的 n-gram 嵌入表，以及一个多 token 预测（MTP）头，vLLM 用它做推测解码。它接受文字、图像和视频输入。它跑在厂商的 `vllm/vllm-openai:qwen4` 镜像上，用的是 vLLM 的 DGX Spark 配方：官方 FP8 检查点、fp8 KV 缓存，以及 Qwen 自己的推理和工具调用解析器。我开了 256K 上下文，因为 Hermes 需要长上下文；它 40 层里只有 10 层是全注意力，所以每个 token 的 KV 缓存很小。一个 API 上的小怪癖：reasoning effort 只接受 `low`、`high`、`xhigh` 和 `off`。没有 `medium`，所以默认用它的客户端得换个设置。overlay 在 [`services/vllm/models/qwen4-35b-a3b-fp8/`](https://github.com/briancaffey/home-lab/tree/main/services/vllm/models/qwen4-35b-a3b-fp8)，头部注释里有内存的算账过程。
+Qwen4-35B-A3B 是一个混合式混合专家（MoE）模型：总共 35B 参数，每个 token 激活 3B，外加一张 20B 的 n-gram 嵌入表，以及一个多 token 预测（MTP）头，vLLM 用它做推测解码。它接受文字、图像和视频输入。它跑在厂商的 `vllm/vllm-openai:qwen4` 镜像上，用的是 vLLM 的 DGX Spark 配方：官方 FP8 检查点、fp8 KV 缓存，以及 Qwen 自己的推理和工具调用解析器。我开了 128K 上下文（当天从 256K 降下来，好把内存还给机器），对 Hermes 来说仍然绰绰有余；它 40 层里只有 10 层是全注意力，所以每个 token 的 KV 缓存很小。一个 API 上的小怪癖：reasoning effort 只接受 `low`、`high`、`xhigh` 和 `off`。没有 `medium`，所以默认用它的客户端得换个设置。overlay 在 [`services/vllm/models/qwen4-35b-a3b-fp8/`](https://github.com/briancaffey/home-lab/tree/main/services/vllm/models/qwen4-35b-a3b-fp8)，头部注释里有内存的算账过程。
 
 所有调用方都跟着一起换了。LiteLLM 有一条 `qwen4-35b-a3b` 路由，稳定别名 `nemotron-omni` 现在也指向它。Hermes 把它当本地模型，hn.fm 用它写稿、筛选和看图，club.lan 则从 `spark-llm` Service 上的注解里自动发现它，不用改代码。Inkling 的 overlay 已经删掉了。更早的 overlay 还在 git 里，但它们的权重已从 spark 上删除（见[节点页面](/hardware/nodes)）。
 
 :::warning[🔥 War story]
-**在统一内存上，什么都算进 GPU 预算。** vLLM 的 `gpu_memory_utilization` 是引擎可以使用的内存比例。FP8 权重大约 38 GiB，机器有 128 GB，所以我第一次启动用的是 0.42。引擎拒绝启动，KV 缓存还差大约 24 GiB。那张 20 GB 的 n-gram 表放在锁页的*主机*内存里，在独立显卡上它本该在预算之外。可在 GB10 上，主机内存和 GPU 内存是同一块内存，所以它也算进去了。到了 0.62，它还是拒绝启动：留给 KV 缓存的只有 1.5 GiB，连一个满长度请求都装不下。读取 56 GB 检查点产生的页缓存在统一内存上同样算数，这也是为什么配方自己的 DGX Spark 说明用的是 0.75。到了 **0.70**，引擎有大约 11 GiB 的 KV 缓存，约合 70.4 万个 token，也就是大约 2.7 个满长度的 256K 请求。为了腾地方，我把 spark 上的 FLUX 3 Klein NIM 停放了。这个教训和 11 月 [Klein 的 4K 渲染](./flux3-klein.md)教我的是同一个，只是换了个方向：在这台机器上，"模型需要多少 GPU 内存"其实就是"模型需要多少台机器"。
+**在统一内存上，什么都算进 GPU 预算。** vLLM 的 `gpu_memory_utilization` 是引擎可以使用的内存比例。FP8 权重大约 38 GiB，机器有 128 GB，所以我第一次启动用的是 0.42。引擎拒绝启动，KV 缓存还差大约 24 GiB。那张 20 GB 的 n-gram 表放在锁页的*主机*内存里，在独立显卡上它本该在预算之外。可在 GB10 上，主机内存和 GPU 内存是同一块内存，所以它也算进去了。到了 0.62，它还是拒绝启动：留给 KV 缓存的只有 1.5 GiB，连一个满长度请求都装不下。读取 56 GB 检查点产生的页缓存在统一内存上同样算数，这也是为什么配方自己的 DGX Spark 说明用的是 0.75。到了 **0.70**，引擎有大约 11 GiB 的 KV 缓存，约合 70.4 万个 token，也就是大约 2.7 个满长度的 256K 请求。但这样 spark 只剩 2 GB 空闲内存，所以当天晚上我改成了 0.65 和 128K 上限，仍能容纳将近两个满长度请求。为了腾地方，我把 spark 上的 FLUX 3 Klein NIM 停放了。这个教训和 11 月 [Klein 的 4K 渲染](./flux3-klein.md)教我的是同一个，只是换了个方向：在这台机器上，"模型需要多少 GPU 内存"其实就是"模型需要多少台机器"。
 :::
+
+这个模型到底有多快、我接下来想试什么、SGLang 又放在哪里，都写在 [Spark 实验室](/spark)里。
 
 **图像在入口处就被限了尺寸。** Inkling 2 Mini 教会我，一张超过 vLLM 调度器和编码器预算的图片不会干净地失败。它要么一直挂着排不上调度，要么返回 400。Qwen4 的处理器能接受最大约 16.7 MP 的图片，所以我用 `--mm-processor-kwargs` 把它限制在 4 MP（约 4096 个 token）。有了这个上限，批处理和编码器预算总能装下最大的那张图，每个请求最多 8 张图加一段视频。在把调用方切过来之前，我跑了一套 17 个用例的测试（17/17 通过），然后又跑了一轮并行压力测试：一张 12 MP 的图、纯噪声、一张全景图、一个请求里塞 8 张图、6 个并发请求，以及藏在 15 万 token 上下文里的一根针。Pod 一次都没重启。
 

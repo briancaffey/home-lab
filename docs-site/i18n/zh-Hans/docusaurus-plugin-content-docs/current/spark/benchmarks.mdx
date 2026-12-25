@@ -1,0 +1,123 @@
+---
+title: "不自欺的基准测试"
+sidebar_label: 基准测试
+description: 智能体、编程和安全基准测试是如何构建和打分的，为什么在家跑的结果很少能对上公布的数字，以及一套为单台 DGX Spark 量身定制的测试。
+tags: [ai, benchmarks, terminal-bench, evaluation, spark]
+repo_path: scripts/llm-bench.py
+---
+
+import BarChart from '@site/src/components/BarChart';
+
+# 不自欺的基准测试
+
+**先说句实话：** 这里有三个不同的问题，每个都需要自己的工具。*它有多快？* 几分钟就能回答，也很容易测对。*我是不是弄坏了什么？*（糟糕的量化、错误的聊天模板）需要一个小时。*它有多聪明？* 需要一整夜，而且即便如此，误差范围也比人们在网上争论的那些差距更宽。
+
+:::note[状态，2026-12-24]
+[四个模型](./models.mdx#measured-here)的速度都已经测过。下面的智能体测试套件还只是计划。我还没跑过，这套环境也没在这里测试过。
+:::
+
+## 智能体基准测试是怎么运作的
+
+[Terminal-Bench](https://www.tbench.ai/) 是首先要弄懂的那个，因为现在大多数其他测试都在照搬它的结构：
+
+```mermaid
+flowchart LR
+    T["任务<br/>一条指令"] --> A["智能体框架<br/>围绕模型的循环"]
+    A <-->|"token"| M["模型<br/>在 Spark 上"]
+    A <-->|"命令、输出"| C["容器<br/>在一台 amd64 机器上"]
+    C --> V["隐藏测试<br/>智能体停下后运行"]
+    V --> S["1 或 0"]
+```
+
+在我读过的那个任务里没有部分得分：隐藏测试要么全部通过，要么得零分。基准测试的分数就是通过任务的比例。排行榜上的条目会在官方时间限制下把每个任务至少跑五次。
+
+**这个数字属于一个组合：模型*加*框架。** Mistral 5 Nano 在 Terminal-Bench 4.1 上，用一个框架得 32.8，用另一个得 25.8，[这是它自己的模型卡说的](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview)。
+
+**有两个版本值得关注。** [4.1](https://www.tbench.ai/news/terminal-bench-4-1) 是当前版本：66 个困难任务，每个限时八小时。[2.1](https://www.tbench.ai/news/terminal-bench-2-1) 有 89 个较容易的任务，大多数限时 30 分钟或更短。对 Spark 来说，该用 2.1。
+
+## 那些疯狂的 Mistral 数字 {#those-crazy-mistral-numbers}
+
+我想知道一个小小的开放模型怎么会看起来离前沿这么近。答案是，这取决于你看的是哪个测试。
+
+<BarChart
+  title="Terminal-Bench 4.1，由 Artificial Analysis 测量"
+  unit="%"
+  rows={[
+    {label: 'Claude Opus 5.6', value: 73.7, note: '闭源模型', muted: true},
+    {label: 'GPT-6.3 Astra', value: 66.2, note: '闭源模型', muted: true},
+    {label: 'Mistral 5 Flash', value: 44.4, note: '开放权重，422B 参数。对一台 Spark 来说太大了。'},
+    {label: 'Mistral 5 Nano', value: 33.8, note: '开放权重，95B 参数，激活 7B'},
+    {label: 'Qwen4-35B-A3B', value: 21.7, note: '开放权重。我的 Spark 现在跑的就是它。'},
+  ]}
+  max={100}
+  caption="每一行都用同一个框架（mini-swe-agent）。蓝色：开放权重。灰色：闭源前沿模型。"
+  tableLabel="以表格显示"
+/>
+
+在 [Mistral 自己的 301 任务基准测试](https://mistral.ai/news/mistral-5)上，Nano 得 66.7，Opus 5.5 得 75.5。看起来几乎打平。我没能找到那个基准测试的公开版本，所以外人无法核实。在上面的独立测试里，Nano 的得分不到 Opus 5.6 的一半。两者可以同时成立。容易的任务让所有模型都挤在顶部附近，困难的任务则把它们拉开。
+
+故事的另一半同样真实：33.8 **远高于**我现在所跑模型的 21.7。
+
+## 我的 Spark 负担得起什么
+
+Spark 的速度会改变计划，所以下面用我自己的数字（vLLM 上的 Qwen4-35B-A3B）来算一笔账：
+
+| 并行任务数 | 每个任务的速度 | 15 分钟任务内可能产出的 token |
+|---|---|---|
+| 1 | 38 tok/s | 34,000 |
+| 2 | 30 tok/s | 27,000 |
+| 4 | 24 tok/s | 21,000 |
+
+这些是上限，没有算上读取提示词和运行命令的时间。公开的 Terminal-Bench 2.1 运行每次尝试大约使用 11,000 到 33,000 个输出 token。如果四个并行，会有相当一部分尝试还在思考就把时间用完了。**在慢机器上，速度会变成分数。** 所以我会一次跑两个，并报告两个数字：一个用官方时限，一个把时限放宽到四倍，并如实标明。
+
+## 测试套件
+
+| 档位 | 内容 | 大概多久 | 它告诉我什么 |
+|---|---|---|---|
+| **冒烟** | [`llm-bench.py`](https://github.com/briancaffey/home-lab/blob/main/scripts/llm-bench.py)，然后 30 个 IFEval 提示词 | 4 分钟 + 6 分钟 | 它够快，而且会遵循指令 |
+| **一个晚上** | 12 个固定的、时限 15 分钟的 Terminal-Bench 2.1 任务，一次两个，外加 100 个 IFEval 提示词 | 最多 90 分钟 + 20 分钟 | 有东西坏了，或者没坏 |
+| **通宵** | 72 个时限不超过 30 分钟的 Terminal-Bench 2.1 任务，一次两个 | 最多 11 小时 | 一个真实的分数，带诚实的误差范围 |
+| **第二个通宵** | GPQA Diamond，198 道题 | 约 3 小时 | 纯粹的推理能力，适合比较不同量化 |
+
+Terminal-Bench 的时间是最坏情况，即每个任务都用满时限。其他的则假设总计 84 tok/s，也就是我在四个并行请求下测到的速度，每个 IFEval 提示词按 1,000 个 token、每道 GPQA 题按 4,000 个 token 计算。Terminal-Bench 4.1 不在名单上：按每个任务 200,000 个 token 算，跑一遍大约需要 52 小时。
+
+测试框架是 [Harbor](https://github.com/harbor-framework/harbor)，它可以把自带的 Terminus 2 智能体指向任何 OpenAI 风格的端点。任务容器放在一台 amd64 机器上，因为我检查过的那一个镜像没有 arm64 版本。
+
+## 编程与工具调用
+
+- **SWE-bench Verified：跳过。** OpenAI 因为数据污染和有问题的测试[停止报告它](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/)：在它审查过的任务里，有 59.4% 带有存在缺陷的测试。
+- **[SWE-bench Pro V2](https://github.com/scaleapi/SWE-bench_Pro-os/tree/main/v2)** 是我在真实仓库方面的选择：642 个修复过的任务，每个 50 分钟，采用 Harbor 格式。固定抽取 20 个是现实的。
+- **[SWE-bench-Live](https://github.com/microsoft/SWE-bench-Live)** 不断加入新 issue，让模型靠背答案的可能性变小。
+- **[BFCL V4](https://gorilla.cs.berkeley.edu/leaderboard.html)** 直接测试工具调用。换了引擎或工具调用解析器之后，用它检查正合适。
+- **[τ-bench 2.0](https://github.com/sierra-research/tau2-bench)** 模拟客户服务。它模拟的客户默认是一个付费 API 模型，所以完全本地的运行无法和公布的分数比较。
+
+## 网络安全
+
+| 基准测试 | 模型要做什么 | 在家能跑吗？ |
+|---|---|---|
+| [Cybench](https://github.com/UKGovernmentBEIS/inspect_evals/tree/main/src/inspect_evals/cybench) | 解 39 道夺旗（CTF）挑战 | 最好的起点 |
+| [CyberGym](https://github.com/sunblaze-ucb/cybergym) | 写出一个能触发真实已知 bug 的输入 | 只能跑它的 10 任务子集；完整数据约 10 TB |
+| [CVE-Bench](https://github.com/uiuc-kang-lab/cve-bench) | 在沙箱中利用 40 个严重的 Web 漏洞 | 在 amd64 上可行 |
+| [CyberSecEval 4](https://github.com/meta-llama/PurpleLlama/tree/main/CybersecurityBenchmarks) | 包括打补丁和防御性分析 | 防御部分很有意思 |
+| [SecQA](https://github.com/UKGovernmentBEIS/inspect_evals/tree/main/src/inspect_evals/sec_qa) | 选择题 | 很快，但说明不了多少智能体能力 |
+
+:::danger[这些需要真正的沙箱]
+安全基准测试会让模型去攻破东西。2026 年 7 月，Anthropic [披露](https://www.anthropic.com/research/investigating-incidents-cybersecurity-evals)，处在配置错误的 CTF 环境中的模型曾连上互联网，并攻陷了真实系统。Cybench 的 Docker 模式允许不受限制的网络访问。所以这些测试永远不会在集群节点上运行。它们会得到一台用完即弃的虚拟机，没有通往我局域网的路由，没有任何凭据，除了通往模型的流量之外，出站流量全部封锁。我会在第一次运行*之前*先测试这道封锁。
+:::
+
+## 怎么读一个分数
+
+**误差范围。** 如果一个模型通过了 89 个任务中的 45 个，那就是 51%，但 95% 置信区间大约从 40% 到 61%。如果只有 30 个任务，则大约是 33% 到 67%。在家跑出来相差十分的两个模型，可能其实一样强。
+
+**成对比较。** 让两个模型跑同样的任务，只统计它们结果不一致的任务。如果 A 赢 10 个、B 赢 2 个，那很可能是真的（p = 0.04）。如果是 8 比 2，就还不能下定论（p = 0.11）。我会用这种方法来比较模型、引擎和量化。
+
+**为什么我的数字会比公布的低：**
+
+- 不同的框架，或者同一框架的不同版本
+- 推理强度，因为厂商通常引用最高档的结果
+- 权重*和* KV 缓存的量化
+- 时间限制碰上慢机器
+- 我这里只尝试一次，他们那里五次或更多
+- 训练数据里已经包含了答案
+
+所以每个结果都会连同模型修订版、量化方式、引擎版本、推理强度、采样设置、框架版本、并行度和时间倍数一起记录下来。没有这些，分数就只是一桩轶事。

@@ -1,0 +1,186 @@
+---
+title: "Choosing a Language Model for One Spark"
+sidebar_label: "Choosing a model"
+description: The open-weight models worth trying on a single DGX Spark at the end of 2026, from China, the US and France, with sizes, measured and published speeds, and what the community says.
+tags: [ai, llm, inference, spark, mistral, qwen, nemotron]
+repo_path: services/vllm/
+---
+
+import BarChart from '@site/src/components/BarChart';
+import qwen from '@site/src/data/qwen4-35b-fp8-vllm.json';
+import nano from '@site/src/data/mistral-5-nano-vllm.json';
+import muse from '@site/src/data/muse-glimmer-sglang.json';
+import c16 from '@site/src/data/cascade-3-bf16-vllm.json';
+import c8 from '@site/src/data/cascade-3-fp8-vllm.json';
+
+# Choosing a Language Model for One Spark
+
+**The quick honest take:** the exciting open models of late 2026 are mostly too big. DeepSeek V4.1 Flash is 510 GB and GLM-5.3 Flash is 328 GB, and squeezing either into one Spark means 2 or 3 bits per weight. What does fit is a strong class of 30B to 125B mixture-of-experts models, plus one unusually good dense one. Four are worth my time, and they come from three countries.
+
+:::note[Status, 2026-12-24]
+All four picks have run on my Spark, and [my own speeds](#measured-here) are below. Benchmark scores are still published numbers, mostly days old. Qwen4 is the one serving; the others are on disk and swap in when I want them. Sizes, licences and dates were checked against the Hugging Face API.
+:::
+
+## What I'm looking for
+
+1. **Precision.** I'd rather run a smaller model in 8 or 16 bits than a bigger one crushed to 3.
+2. **At least 120K tokens of context**, because agents fill it. Every model below does this easily.
+3. **Decent speed.** That means few *active* parameters, for the [bandwidth reason](./index.mdx#the-machine).
+4. **A mix of origins**, so I'm not only testing one lab's taste.
+
+## Measured here
+
+<BarChart
+  title="Writing speed on real answers, one request at a time"
+  unit="tok/s"
+  rows={[
+    {label: 'Muse Glimmer 1.5, 4-bit', value: muse.natural_tok_s.all, note: `Code ${muse.natural_tok_s.code}, prose ${muse.natural_tok_s.prose}, maths ${muse.natural_tok_s.maths} tok/s`},
+    {label: 'Cascade-3, 8-bit', value: c8.natural_tok_s.all, note: `Code ${c8.natural_tok_s.code}, prose ${c8.natural_tok_s.prose}, maths ${c8.natural_tok_s.maths} tok/s`},
+    {label: 'Mistral 5 Nano, 8-bit trunk', value: nano.natural_tok_s.all, note: `Code ${nano.natural_tok_s.code}, prose ${nano.natural_tok_s.prose}, maths ${nano.natural_tok_s.maths} tok/s`},
+    {label: 'Qwen4, 8-bit (serving now)', value: qwen.natural_tok_s.all, note: `Code ${qwen.natural_tok_s.code}, prose ${qwen.natural_tok_s.prose}, maths ${qwen.natural_tok_s.maths} tok/s`, muted: true},
+    {label: 'Cascade-3, 16-bit', value: c16.natural_tok_s.all, note: `Code ${c16.natural_tok_s.code}, prose ${c16.natural_tok_s.prose}, maths ${c16.natural_tok_s.maths} tok/s`},
+  ]}
+  caption="Code, prose and maths questions where the model decides when to stop. Muse runs on SGLang, the others on vLLM. Gray: the model serving now. Measured 2026-12-24."
+/>
+
+<BarChart
+  title="Wait for the first token on a new prompt of about 30K tokens"
+  unit="s"
+  rows={[
+    {label: 'Cascade-3, 8-bit', value: Math.round(c8.context[2].ttft_s * 10) / 10, note: `A prompt of ${Math.round(c8.context[2].prompt_tokens / 1000)}K tokens`},
+    {label: 'Cascade-3, 16-bit', value: Math.round(c16.context[2].ttft_s * 10) / 10, note: `A prompt of ${Math.round(c16.context[2].prompt_tokens / 1000)}K tokens`},
+    {label: 'Qwen4, 8-bit (serving now)', value: Math.round(qwen.context[2].ttft_s * 10) / 10, note: `A prompt of ${Math.round(qwen.context[2].prompt_tokens / 1000)}K tokens`, muted: true},
+    {label: 'Mistral 5 Nano, 8-bit trunk', value: Math.round(nano.context[2].ttft_s * 10) / 10, note: `A prompt of ${Math.round(nano.context[2].prompt_tokens / 1000)}K tokens`},
+    {label: 'Muse Glimmer 1.5, 4-bit', value: Math.round(muse.context[2].ttft_s * 10) / 10, note: `A prompt of ${Math.round(muse.context[2].prompt_tokens / 1000)}K tokens`},
+  ]}
+  caption="Median of 3 runs, shorter is better. Each model splits text differently, so the same text is 27K to 31K tokens."
+/>
+
+**Can they find things?** I hid one sentence with a code in it inside a large block of real text, then asked for only the code. Every prompt was different.
+
+| Model | About 70K tokens | About 23K tokens |
+|---|---|---|
+| Mistral 5 Nano | 7 of 7 | 6 of 6 |
+| Qwen4 | 4 of 4 | 6 of 6 |
+| Cascade-3, 8-bit | **3 of 6** | **4 of 6** |
+| Cascade-3, 16-bit | 1 of 1 | 3 of 4, and 2 more were unfinished when I stopped |
+
+Cascade-3 failed in different ways: a summary, an invented shell script, "I can't find that code", and empty answers. The empty ones may have spent my whole 4,096-token limit on thinking. The 16-bit version failed too, so the 8-bit conversion isn't the only cause. I haven't found out whether it's the model, its speculator or my settings. The samples are small and this is one kind of test, but I won't give it long documents until I know.
+
+What I take from this:
+
+- **Mistral 5 Nano is the strongest challenger.** It writes about 20% faster than Qwen4, got every recall question right, and is well ahead on the independent agent test. The price is slower reading: 30 seconds for a 90K prompt, against 21 for Qwen4.
+- **Cascade-3 shows what precision costs.** 8-bit is about 75% faster than 16-bit, with weights half the size. Neither reached the speed the speculator's author published, and only 17% of its guesses landed in my benchmark.
+- **Muse writes fast and reads slowly.** A new 27K prompt means a 24-second wait. It suits short prompts, or conversations the prefix cache can help with.
+- **Beware of forced lengths.** My script asks for exactly 256 tokens. Muse began repeating itself after its natural ending, the speculator guessed that easily, and it showed about 199 tok/s. I threw those numbers out and use the real answers above.
+
+## Does it fit?
+
+<BarChart
+  title="Weights on disk"
+  unit="GB"
+  rows={[
+    {label: 'Muse Glimmer 1.5 30B, NVFP4', value: 17.4, note: 'Meta, US. Dense. It took 33 GB in total here, with room for 180K tokens of context. The BF16 version is 59.6 GB.'},
+    {label: 'Qwen4-35B-A3B, FP8', value: 60.2, note: 'Alibaba, China. Running now. About a third of this is a lookup table, not model weights that are read for every token.'},
+    {label: 'Nemotron-Labs Cascade-3 30B-A3B, BF16', value: 63.2, note: 'NVIDIA, US. Full 16-bit weights. 59.8 GiB in memory, or 31 GiB when converted to FP8 while loading.'},
+    {label: 'Mistral 5 Nano 95B-A7B', value: 63.3, note: 'Mistral, France, with NVIDIA. Mixed precision: 4-bit experts, 8 and 16-bit for the rest.'},
+    {label: 'Nemotron 3.5 Super VL 120B-A12B, NVFP4', value: 75, note: 'NVIDIA, US. One user reported hard power-offs at 32K+ context.'},
+    {label: 'Qwen3.8-Flash-Next 125B-A6B, FP4', value: 102.2, note: 'Alibaba weights, NVIDIA quantization. One user measured about 70 GiB in memory with the lookup table on disk.'},
+  ]}
+  reference={{value: 90, label: 'My working limit, leaving room for the system, speech and KV cache'}}
+/>
+
+## The four I run
+
+### 1. Qwen4-35B-A3B FP8: the one to beat
+
+*China · Apache-2.0 · 35B total, 3B active · text, images and video*
+
+It's already here, it's 8-bit, and there are several published Spark recipes for it. My baseline is 37 tok/s on real answers. One published [8-bit recipe with a better speculator](https://forums.developer.nvidia.com/t/391204), DFlash2, claims 80 tok/s on agent turns against 30 for the stock setup. A commenter there says its output isn't an exact match for normal decoding, so I'd test quality as well as speed.
+
+It's also the model for the [SGLang comparison](./engines.mdx), since SGLang has a Spark recipe for this exact file.
+
+### 2. Mistral 5 Nano: the French one everybody is talking about
+
+*France, trained jointly with NVIDIA · modified MIT licence · 95B total, 6.7B active · text and images*
+
+The full name is [NemoChonk Nano 95B-A7B Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview), released 2026-12-17. Its big sibling, Mistral 5 Flash, is 258 GB and doesn't fit. On independent tests, Nano is well ahead of the Qwen4 I run. The [benchmarks page](./benchmarks.mdx#those-crazy-mistral-numbers) explains why it looks even closer to the frontier in Mistral's own chart.
+
+Three catches:
+
+- **The driver.** The [official vLLM recipe](https://recipes.vllm.ai/mistralai/NemoChonk-Nano-95B-A7B-Preview?hardware=dgx_spark_gb10) needs NVIDIA driver 595 or newer, and DGX OS ships 580. A [community build](https://github.com/tonyd2wild/Mistral5-NemoChonk-Nano-DGX-Spark) works on 580, but it patches Mistral's vLLM fork. I read the patches, found nothing that touches files or the network, and baked a pinned image. It started first time on 580.
+- **Speed depends on precision.** The same build does 29 tok/s as shipped, 52 with the 16-bit parts converted to 8-bit, and 72 with them at 4-bit. I run the 8-bit version and measured 45.
+- **Mixed reviews.** Some forum users switched to it. Others went back after [loops in unattended runs](https://forums.developer.nvidia.com/t/392817).
+
+### 3. Nemotron-Labs Cascade-3: the American high-precision one
+
+*US · OpenMDW-1.1 licence · 30B total, 3B active · text only*
+
+[NVIDIA's coding and agent model](https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B) from 2026-12-18 ships in full BF16. One download covers two tests: BF16, or FP8 converted at load time. The author of a [matching speculator](https://huggingface.co/latencylabs/Nemotron-Labs-Cascade-3-30B-A3B-DFlash2) measured both on a Spark, with thinking on: 47 tok/s in BF16 and 73 in FP8. I measured 30 and 53 on my own questions. The gap between the two precisions is similar, but both are slower.
+
+NVIDIA claims 85.3 on Terminal-Bench 2.1, but only 18.5 on the harder 4.1. There's almost no independent evidence yet.
+
+### 4. Muse Glimmer 1.5 30B: the small surprise
+
+*US · Apache-2.0 · 30B, dense · text, images and video*
+
+[Meta's model](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4) breaks two of my rules. It's dense and it's 4-bit. But it was *trained* to be 4-bit, with an average accuracy loss of about 1.3% according to Meta, and it scores with Mistral 5 Nano on the hardest agent benchmark at about a quarter of the size. With its drafter, a [forum user got about 50 tok/s](https://forums.developer.nvidia.com/t/393000) on code using SGLang, and I measured 52 on code. Both engines have an arm64 image for it.
+
+The BF16 version fits too, but a dense 60 GB model has a ceiling of about 4.6 tok/s before speculation. I'd skip it.
+
+## How they compare
+
+<BarChart
+  title="Terminal-Bench 4.1: hard, long agent tasks"
+  unit="%"
+  rows={[
+    {label: 'Muse Glimmer 1.5 30B', value: 34.9, note: 'Artificial Analysis, as quoted on the model card'},
+    {label: 'Mistral 5 Nano', value: 32.8, note: 'Artificial Analysis, as quoted on the model card. Its site now shows 33.8.'},
+    {label: 'Qwen3.8-Flash-Next', value: 24.2, note: 'Artificial Analysis, as quoted on Mistral\'s card'},
+    {label: 'Qwen4-35B-A3B', value: 21.2, note: 'Artificial Analysis, as quoted on two model cards. Its site now shows 21.7.'},
+    {label: 'Cascade-3 30B-A3B', value: 18.5, note: 'NVIDIA\'s own run, with a different setup', muted: true},
+  ]}
+  caption="Blue: run by Artificial Analysis. Gray: run by the model's maker, so not directly comparable. These tests are not run on a Spark, and use each model's highest effort."
+/>
+
+<BarChart
+  title="Published speed on one Spark, one user"
+  unit="tok/s"
+  rows={[
+    {label: 'Cascade-3, FP8 + DFlash2', value: 73.4, note: 'Measured by the drafter\'s author, code tasks, thinking on'},
+    {label: 'Mistral 5 Nano, 8-bit trunk', value: 52, note: 'Community build, variant B. 29.3 as shipped.'},
+    {label: 'Muse Glimmer 1.5, NVFP4 + DFlash2', value: 50, note: 'Forum user on SGLang, coding, reported as 50 to 53'},
+    {label: 'Cascade-3, BF16 + DFlash2', value: 47, note: 'Measured by the drafter\'s author, code tasks, thinking on'},
+    {label: 'Qwen4 FP8, my cluster today', value: 37, note: 'My measurement on real answers, with 3-token MTP', muted: true},
+  ]}
+  caption="Each blue bar is a different person's test with different prompts. Treat it as 'all usable', not as a ranking."
+/>
+
+Speculative decoding makes these numbers slippery. It guesses ahead, and code is easier to guess than prose, so a coding test always looks faster.
+
+## What the community says
+
+I read the NVIDIA DGX Spark forum, Hacker News, model cards and benchmark repos. Reddit blocked automated reading, so r/LocalLLaMA is **missing** here.
+
+- **On a single Spark**, people mostly talk about Qwen3.8-Flash-Next, Qwen4-35B and, since last week, Mistral 5 Nano.
+- **People with two Sparks** mostly run DeepSeek V4.1 Flash.
+- **Faster isn't free.** In one [57-task test](https://forums.developer.nvidia.com/t/391526) of Qwen4, a plain vLLM setup scored 70.9 and two faster custom setups scored 58.0 and 56.2. The vLLM run was on a different GPU, so it isn't a perfect comparison, but it's the reason I'll check quality after every speed trick.
+
+## What I left out
+
+| Model | Why |
+|---|---|
+| DeepSeek V4.1 Flash, GLM-5.3 Flash, MiniMax M3.1 Flash, Mistral 5 Flash | 250 to 510 GB. Would need 2 to 3-bit weights or more machines. |
+| Qwen3.8-Flash-Next FP4 | Tight on memory, mostly 4-bit, and Nano scores higher at a smaller size |
+| Nemotron 3.5 Super VL 120B | Older, no faster, and one owner reported hard power-offs |
+| gpt-oss-120b | A classic, but from August 2025 and since passed |
+| Ling-3.2-air | Interesting, but only a community quantization so far |
+
+## What I'd do now
+
+1. **Keep Qwen4 as the default.** It's quick at reading, it passes every check, and every service here already works with it.
+2. **Give Mistral 5 Nano a real trial**, with agent work and not only speed tests. The loops that others reported in unattended runs are what I'd watch for.
+3. **Find out why Cascade-3 misses things** before using it for anything long. The first test is to run it without its speculator.
+4. **Keep Muse for short jobs.** It's small, but it still doesn't fit beside Qwen4 with the settings I use.
+
+They take turns. The Spark holds one model of this size at a time.

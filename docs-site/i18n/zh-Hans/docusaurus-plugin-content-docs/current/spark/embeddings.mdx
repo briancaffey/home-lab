@@ -1,0 +1,121 @@
+---
+title: "用于 RAG 的嵌入模型"
+sidebar_label: 嵌入模型
+description: 2026 年底哪些开放嵌入模型值得在 RTX 4090 上跑，怎么读懂它们的分数，以及我选的那一对在我自己的文档上表现如何。
+tags: [ai, embeddings, rag, reranker, a2]
+repo_path: services/
+---
+
+import BarChart from '@site/src/components/BarChart';
+
+# 用于 RAG 的嵌入模型
+
+**先说句实话：** 嵌入模型把文字变成一串数字，让意思相近的内容落在彼此附近。它是 RAG（检索增强生成）里负责搜索的那一半：先找到对的段落，再让语言模型根据它们作答。再好的 LLM，配上糟糕的检索，也会自信地照着错误的页面回答。这次调研的意外发现是，**一个小嵌入模型加一个小重排序模型，胜过单独一个大嵌入模型**，而且只用三分之一的内存。
+
+:::note[状态，2026-12-24]
+我的首选，Nemotron 1B 嵌入模型和重排序模型，已经在 a2 上运行。下面的质量分数仍是别人公布的数字，我自己的测试目前规模还很小。
+:::
+
+## 在 a2 上运行 {#running-on-a2}
+
+两个模型共享 a2 的 RTX 4090，各有自己的 vLLM 服务器。
+
+| 我测了什么 | 结果 |
+|---|---|
+| 两个模型的显存占用 | 约 5.8 GB |
+| 把文档变成向量 | 每秒 148 个片段 |
+| 把一个问题变成向量 | 7 ms |
+| 重排序 10 个候选 | 73 ms |
+| 正确文档排第一，关于本仓库文档的 7 个问题 | 7 个全对，用不用重排序模型都一样 |
+
+最后一行说明这套配置能工作，并不说明它有多好。嵌入模型本来就全对的七个问题，显示不出重排序模型的作用。测试脚本是 [`scripts/rag-smoke.py`](https://github.com/briancaffey/home-lab/blob/main/scripts/rag-smoke.py)，[更大的那个测试](#how-ill-choose)还没做。目前还没有任何服务在用这对新模型。
+
+在运行 TRELLIS.2 或 LTX-2.5 之前，必须先停掉这两个模型，因为那两者各自都几乎要占满整张卡。
+
+## 它会替换什么
+
+旧的嵌入模型也还在运行：NVIDIA 的 `llama-embed-nemotron-8b`，在 Spark 上。替换它有两个理由：
+
+1. **它在 Spark 上占着大约 14 GB**，而这恰恰是我想把每一个 GB 都留给 LLM 的那台机器。a2 的 RTX 4090 很多时候都闲着。
+2. **它的许可证是非商用的**，而它的后继者允许商用。
+
+## 候选名单
+
+它们都能以完整的 BF16 精度装进一块 24 GB 的 RTX 4090。大小来自 Hugging Face API。显存数字是估计值。
+
+| 模型 | 权重 | 估计显存 | 能读什么 | 最大 token 数 / 维度 | 许可证 |
+|---|---|---|---|---|---|
+| [Nemotron-3-Embed-8B](https://huggingface.co/nvidia/Nemotron-3-Embed-8B-BF16) | 15.9 GB | 18–20 GB | 文字 | 32K / 4096 | OpenMDW-1.1 |
+| [Nemotron-3.5-Embed-8B](https://huggingface.co/nvidia/Nemotron-3.5-Embed-8B-BF16) | 16.8 GB | 19–21 GB | 文字、图像 | 32K / 4096 | OpenMDW-1.1 |
+| [Nemotron-3.5-Embed-1B](https://huggingface.co/nvidia/Nemotron-3.5-Embed-1B-BF16) | 3.1 GB | 4–6 GB | 文字、图像 | 32K / 2048 | OpenMDW-1.1 |
+| [Octen-Embedding-4B](https://huggingface.co/Octen/Octen-Embedding-4B) | 8.0 GB | 10–12 GB | 文字 | 32K / 2560 | Apache-2.0 |
+| [Qwen3-Embedding-4B](https://huggingface.co/Qwen/Qwen3-Embedding-4B) | 8.0 GB | 10–12 GB | 文字 | 32K / 2560 | Apache-2.0 |
+| [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) | 1.5 GB | 2–3 GB | 文字、图像、音频、视频 | 8K / 768 | Apache-2.0 |
+
+NVIDIA 还发布了 4 位的 NVFP4 版本。它们需要 Blackwell GPU，所以在 4090 上跑不了。
+
+## 它们的得分
+
+<BarChart
+  title="私有测试集上的检索质量（RTEB 私有集，nDCG@10）"
+  rows={[
+    {label: 'Nemotron 8B (3 / 3.5)', value: 86.13, note: '公开集：74.57'},
+    {label: 'Octen 8B', value: 81.57, note: '公开集：75.36，这里最高。不在我的候选名单上：列出来是为了展示从公开集到私有集的落差。'},
+    {label: 'Nemotron 1B (3 / 3.5)', value: 81.5, note: '公开集：68.60'},
+    {label: 'Octen 4B', value: 79.42, note: '公开集：73.31'},
+    {label: 'Qwen3-Embedding 8B', value: 78.38, note: '公开集：69.37'},
+    {label: 'Qwen3-Embedding 4B', value: 77.11, note: '公开集：67.07'},
+  ]}
+  max={100}
+  caption="越高越好，满分 100。大部分来自 NVIDIA 自己的报告，其中混合了排行榜导出数据和 NVIDIA 自己跑的结果。平均值已对照 MTEB 结果仓库重新核对。"
+  tableLabel="以表格显示"
+/>
+
+来源：[NVIDIA 的 Nemotron 3.5 检索报告](https://arxiv.org/html/2612.02850)。它给 NVIDIA 自己的模型排名，读的时候请记住这一点。我找到的最好的外部验证来自竞争对手 Perplexity。它[自己的测试](https://arxiv.org/html/2610.38854)显示，Nemotron-3-Embed-8B 与 Voyage 的付费模型持平，80.0 对 79.9。
+
+**为什么"私有"很重要。** 经典排行榜 MTEB 使用公开测试集，而公开测试集会泄漏到训练数据里。[RTEB](https://huggingface.co/blog/rteb) 加入了私有测试集。Octen-8B 在公开数据上胜过 Nemotron-8B，在私有数据上却落后 4.6 分，这正是过拟合会呈现的样子。私有也不完美：MTEB 在 2026 年 1 月[撤下了私有那一列](https://github.com/embeddings-benchmark/mteb/issues/3934)，因为共同开发者之一 Voyage 能接触到这些数据。
+
+## 第二阶段：重排序模型
+
+嵌入模型分别读取问题和文档，所以快到足以搜索几百万个文本块。重排序模型把它们放在*一起*读，更慢，但准确得多。所以两个都用：先取回 50 个候选，再重新排序。
+
+<BarChart
+  title="重排序模型带来的提升（ViDoRe v3.1，四个检索器的平均值）"
+  rows={[
+    {label: '不用重排序', value: 45.43, note: '第一阶段的平均值', muted: true},
+    {label: 'bge-reranker-v2-m3', value: 46.6, note: '过去的默认选择'},
+    {label: 'Qwen3-VL-Reranker 2B', value: 55.14, note: '4.3 GB 权重'},
+    {label: 'Nemotron-3.5-Rerank 1B', value: 58.35, note: '3.1 GB 权重'},
+    {label: 'Qwen3-VL-Reranker 8B', value: 59.17},
+    {label: 'Nemotron-3.5-Rerank 8B', value: 60.49, note: '16.8 GB 权重'},
+  ]}
+  caption="页面图像文档上的 nDCG@10，来自同一份 NVIDIA 报告。ViDoRe 测试的是视觉文档，所以纯文本的表现可能不同。"
+  tableLabel="以表格显示"
+/>
+
+在 NVIDIA 的四项基准平均分里，1B 嵌入模型配 1B 重排序模型得 71.89。8B 嵌入模型单独使用得 68.06。这对小模型的权重共 6.2 GB。在纯文本上有相反的证据：[NVIDIA 博客](https://huggingface.co/blog/nvidia/nemotron-retriever-world-class-agentic-retrieval)下的一位评论者报告说，在纯文本的 BEIR 上，Qwen 的 8B 重排序模型领先。这又是一个要用我自己的文件来测试的理由。
+
+## 我的选择
+
+1. **正在运行：a2 上的 Nemotron-3.5-Embed-1B + Nemotron-3.5-Rerank-1B。** 小、新、能读页面图像，还把显卡的大部分空间留了出来。
+2. **最好的单个模型：Nemotron-3-Embed-8B**，如果页面图像很重要，就用 3.5 版。无论哪个都会占掉大半块卡，所以 a2 没法同时运行 TRELLIS.2 或 LTX-2.5。
+3. **独立的替代品：Octen-Embedding-4B。** Apache-2.0，而且不是 NVIDIA 出的，这让它成为对比中有用的第三个参照点。
+4. **微型：EmbeddingGemma 2**，如果我想在其他所有东西旁边再放一个的话。
+
+它们都能在 vLLM 的池化（pooling）模式下运行。SGLang 的文档目前只涵盖了其中一部分。
+
+## 我会怎么选 {#how-ill-choose}
+
+公开分数能告诉我该试哪些模型。只有我自己的文档才能告诉我该留下哪个：
+
+1. 从这个仓库和我的 Paperless 档案里取 1,000 到 2,000 个真实文本块。
+2. 让本地 LLM 写出大约 200 个这些文本块能回答的问题。人工检查 50 个。再加入主机名、错误字符串这类需要精确匹配的问题，因为嵌入模型不擅长这些。
+3. 把每个模型索引到各自的 Milvus 集合里，使用精确搜索，这样索引设置就不会模糊结果。
+4. 比较 **Recall@10**（到底找到了没有？）、**MRR**（第一个命中排得多靠前？）和 **nDCG@10**（顺序好不好？），分别在有和没有重排序模型的情况下比较，再加上每秒查询数。
+
+## 会咬人的地方
+
+- **换新模型意味着全部重新索引。** 不同模型的向量不能互相比较。建第二个集合，比较，然后切换。
+- **前缀是模型的一部分。** Nemotron 要求在文字前面加上 `query: ` 和 `passage: `。vLLM 的 OpenAI 风格端点不会自动添加，所以忘了加只会让搜索变差，不会报任何错。它的 `/v2/embed` 端点会自动添加，我核对过向量是一致的。
+- **大向量很耗内存。** 一百万个 4096 维向量，还没算索引就约有 16 GB。1024 维则约为 4 GB。
+- **保留关键词搜索。** 把嵌入和 BM25 结合起来，能抓住嵌入漏掉的精确字符串，而且 Milvus 内置了它。

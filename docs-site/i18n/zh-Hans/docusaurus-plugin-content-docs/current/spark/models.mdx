@@ -1,0 +1,191 @@
+---
+title: "为一台 Spark 挑选语言模型"
+sidebar_label: 挑选模型
+description: 2026 年底值得在单台 DGX Spark 上试的开放权重模型，来自中国、美国和法国，附大小、实测与公布的速度，以及社区的评价。
+tags: [ai, llm, inference, spark, mistral, qwen, nemotron]
+repo_path: services/vllm/
+---
+
+import BarChart from '@site/src/components/BarChart';
+import qwen from '@site/src/data/qwen4-35b-fp8-vllm.json';
+import nano from '@site/src/data/mistral-5-nano-vllm.json';
+import muse from '@site/src/data/muse-glimmer-sglang.json';
+import c16 from '@site/src/data/cascade-3-bf16-vllm.json';
+import c8 from '@site/src/data/cascade-3-fp8-vllm.json';
+
+# 为一台 Spark 挑选语言模型
+
+**先说句实话：** 2026 年末那些令人兴奋的开放模型大多太大了。DeepSeek V4.1 Flash 有 510 GB，GLM-5.3 Flash 有 328 GB，要把其中任何一个塞进一台 Spark，每个权重就只剩 2 或 3 bit。真正装得下的，是一批很强的 30B 到 125B 混合专家模型，外加一个好得出奇的稠密模型。有四个值得我花时间，它们来自三个国家。
+
+:::note[状态，2026-12-24]
+我选的四个都在我的 Spark 上跑过了，[我自己测的速度](#measured-here)在下面。基准测试分数仍是别人公布的数字，大多才出来几天。提供服务的是 Qwen4；其他的放在磁盘上，想用时再换上。大小、许可证和日期已对照 Hugging Face API 核实。
+:::
+
+## 我在找什么
+
+1. **精度。** 我宁愿用 8 或 16 bit 跑一个小一点的模型，也不要一个被压到 3 bit 的大模型。
+2. **至少 120K token 的上下文**，因为智能体会把它填满。下面每个模型都能轻松做到。
+3. **不错的速度。** 这意味着*激活*参数要少，原因就是[带宽](./index.mdx#the-machine)。
+4. **来源要多样**，这样我测的就不只是一家实验室的口味。
+
+## 实测结果 {#measured-here}
+
+<BarChart
+  title="真实答案的写作速度，一次一个请求"
+  unit="tok/s"
+  rows={[
+    {label: 'Muse Glimmer 1.5，4 位', value: muse.natural_tok_s.all, note: `代码 ${muse.natural_tok_s.code}，散文 ${muse.natural_tok_s.prose}，数学 ${muse.natural_tok_s.maths} tok/s`},
+    {label: 'Cascade-3，8 位', value: c8.natural_tok_s.all, note: `代码 ${c8.natural_tok_s.code}，散文 ${c8.natural_tok_s.prose}，数学 ${c8.natural_tok_s.maths} tok/s`},
+    {label: 'Mistral 5 Nano，8 位主干', value: nano.natural_tok_s.all, note: `代码 ${nano.natural_tok_s.code}，散文 ${nano.natural_tok_s.prose}，数学 ${nano.natural_tok_s.maths} tok/s`},
+    {label: 'Qwen4，8 位（正在服务）', value: qwen.natural_tok_s.all, note: `代码 ${qwen.natural_tok_s.code}，散文 ${qwen.natural_tok_s.prose}，数学 ${qwen.natural_tok_s.maths} tok/s`, muted: true},
+    {label: 'Cascade-3，16 位', value: c16.natural_tok_s.all, note: `代码 ${c16.natural_tok_s.code}，散文 ${c16.natural_tok_s.prose}，数学 ${c16.natural_tok_s.maths} tok/s`},
+  ]}
+  caption="代码、散文和数学问题，由模型自己决定何时结束。Muse 跑在 SGLang 上，其余跑在 vLLM 上。灰色：现在提供服务的模型。测量于 2026-12-24。"
+  tableLabel="以表格显示"
+/>
+
+<BarChart
+  title="约 30K token 的新提示词，要等多久才有第一个 token"
+  unit="s"
+  rows={[
+    {label: 'Cascade-3，8 位', value: Math.round(c8.context[2].ttft_s * 10) / 10, note: `${Math.round(c8.context[2].prompt_tokens / 1000)}K token 的提示词`},
+    {label: 'Cascade-3，16 位', value: Math.round(c16.context[2].ttft_s * 10) / 10, note: `${Math.round(c16.context[2].prompt_tokens / 1000)}K token 的提示词`},
+    {label: 'Qwen4，8 位（正在服务）', value: Math.round(qwen.context[2].ttft_s * 10) / 10, note: `${Math.round(qwen.context[2].prompt_tokens / 1000)}K token 的提示词`, muted: true},
+    {label: 'Mistral 5 Nano，8 位主干', value: Math.round(nano.context[2].ttft_s * 10) / 10, note: `${Math.round(nano.context[2].prompt_tokens / 1000)}K token 的提示词`},
+    {label: 'Muse Glimmer 1.5，4 位', value: Math.round(muse.context[2].ttft_s * 10) / 10, note: `${Math.round(muse.context[2].prompt_tokens / 1000)}K token 的提示词`},
+  ]}
+  caption="3 次运行的中位数，越短越好。每个模型的分词器不同，所以同样的文字对应 27K 到 31K 个 token。"
+  tableLabel="以表格显示"
+/>
+
+**它们找得到东西吗？** 我把一句带有代码的话藏进一大段真实文本里，然后只问那个代码。每次的提示词都不同。
+
+| 模型 | 约 70K token | 约 23K token |
+|---|---|---|
+| Mistral 5 Nano | 7 次对 7 次 | 6 次对 6 次 |
+| Qwen4 | 4 次对 4 次 | 6 次对 6 次 |
+| Cascade-3，8 位 | **6 次对 3 次** | **6 次对 4 次** |
+| Cascade-3，16 位 | 1 次对 1 次 | 4 次对 3 次，另有 2 次在我停止时还没答完 |
+
+Cascade-3 的失败方式各不相同：一篇摘要、一段虚构的 shell 脚本、"我找不到那个代码"，还有空答案。空答案可能是因为思考用完了我设的 4,096 token 上限。16 位版本也失败过，所以 8 位转换不是唯一的原因。我还没有查明是模型本身、它的推测器，还是我的设置造成的。样本很小，而且这只是一种测试，但在弄清楚之前，我不会把长文档交给它。
+
+我从中得出的结论：
+
+- **Mistral 5 Nano 是最有力的挑战者。** 它比 Qwen4 快约 20%，检索测试全对，在独立的智能体测试上也领先很多。代价是读提示词较慢：90K token 要 30 秒，Qwen4 是 21 秒。
+- **Cascade-3 上，精度的代价很清楚。** 8 位比 16 位快约 75%，内存占用约为一半。两者都没达到推测器作者公布的速度，它的猜测在我的测试里只有 17% 命中。
+- **Muse 写得快，读得慢。** 27K token 的新提示词要等 24 秒。它适合短提示词，或者前缀缓存能命中的对话。
+- **小心强制长度的测试。** 我的脚本会要求正好 256 个 token。Muse 在自然结尾之后开始重复，猜测器轻松猜中，于是显示出约 199 tok/s。我丢掉了那些数字，改用上面的真实答案。
+
+## 装得下吗？
+
+<BarChart
+  title="权重占用的磁盘空间"
+  unit="GB"
+  rows={[
+    {label: 'Muse Glimmer 1.5 30B, NVFP4', value: 17.4, note: 'Meta，美国。稠密模型。在这里总共占用 33 GB，可容纳 180K token 的上下文。BF16 版本是 59.6 GB。'},
+    {label: 'Qwen4-35B-A3B, FP8', value: 60.2, note: '阿里巴巴，中国。正在运行。其中约三分之一是一张查找表，而不是每个 token 都要读取的模型权重。'},
+    {label: 'Nemotron-Labs Cascade-3 30B-A3B, BF16', value: 63.2, note: 'NVIDIA，美国。完整的 16 位权重。内存中 59.8 GiB，加载时转换成 FP8 则是 31 GiB。'},
+    {label: 'Mistral 5 Nano 95B-A7B', value: 63.3, note: 'Mistral，法国，与 NVIDIA 合作。混合精度：专家部分 4 位，其余 8 位和 16 位。'},
+    {label: 'Nemotron 3.5 Super VL 120B-A12B, NVFP4', value: 75, note: 'NVIDIA，美国。有一位用户报告在 32K 以上上下文时机器直接断电。'},
+    {label: 'Qwen3.8-Flash-Next 125B-A6B, FP4', value: 102.2, note: '阿里巴巴的权重，NVIDIA 的量化。有一位用户把查找表放在磁盘上，测得内存占用约 70 GiB。'},
+  ]}
+  reference={{value: 90, label: '我的实际上限，给系统、语音和 KV 缓存留出空间'}}
+  tableLabel="以表格显示"
+/>
+
+## 我在跑的四个
+
+### 1. Qwen4-35B-A3B FP8：要被超越的那个
+
+*中国 · Apache-2.0 · 总计 35B，激活 3B · 文字、图像和视频*
+
+它已经在这里了，是 8 位的，而且有好几份公开的 Spark 配方。我的基线是真实答案 37 tok/s。有一份公开的[配了更好推测器的 8 位配方](https://forums.developer.nvidia.com/t/391204)，用的是 DFlash2，声称在智能体轮次上达到 80 tok/s，而原版配置是 30。那里有一位评论者说，它的输出和正常解码并不完全一致，所以我会既测速度也测质量。
+
+它也是用来做 [SGLang 对比](./engines.mdx)的模型，因为 SGLang 有一份针对这个文件本身的 Spark 配方。
+
+### 2. Mistral 5 Nano：人人都在谈论的法国模型
+
+*法国，与 NVIDIA 联合训练 · 修改版 MIT 许可证 · 总计 95B，激活 6.7B · 文字和图像*
+
+全名是 [NemoChonk Nano 95B-A7B Preview](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview)，发布于 2026-12-17。它的大哥 Mistral 5 Flash 有 258 GB，装不下。在独立测试中，Nano 远远领先于我在跑的 Qwen4。至于为什么在 Mistral 自己的图表里它看起来离前沿更近，[基准测试页](./benchmarks.mdx#those-crazy-mistral-numbers)有解释。
+
+三个麻烦：
+
+- **驱动。** [官方 vLLM 配方](https://recipes.vllm.ai/mistralai/NemoChonk-Nano-95B-A7B-Preview?hardware=dgx_spark_gb10)需要 NVIDIA 驱动 595 或更新版本，而 DGX OS 自带的是 580。有一个[社区构建](https://github.com/tonyd2wild/Mistral5-NemoChonk-Nano-DGX-Spark)能在 580 上工作，但它给 Mistral 的 vLLM 分支打了补丁。我读完了这些补丁，没发现任何碰文件或网络的代码，然后构建了一个固定版本的镜像。它在 580 上第一次就启动成功。
+- **速度取决于精度。** 同一个构建，按原样发布的精度是 29 tok/s，把 16 位的部分转换成 8 位是 52，转换成 4 位是 72。我跑的是 8 位版本，实测 45。
+- **评价不一。** 有些论坛用户换到了它。另一些人在[无人值守运行时遇到循环](https://forums.developer.nvidia.com/t/392817)后又换了回去。
+
+### 3. Nemotron-Labs Cascade-3：美国的高精度模型
+
+*美国 · OpenMDW-1.1 许可证 · 总计 30B，激活 3B · 仅文字*
+
+[NVIDIA 的编程与智能体模型](https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B)，2026-12-18 发布，以完整的 BF16 提供。一次下载就能覆盖两项测试：BF16，或者加载时转换成的 FP8。一个[配套推测器](https://huggingface.co/latencylabs/Nemotron-Labs-Cascade-3-30B-A3B-DFlash2)的作者在 Spark 上开着思考模式把两者都测了：BF16 是 47 tok/s，FP8 是 73。我用自己的问题测得 30 和 53。两种精度之间的差距相近，但两个都更慢。
+
+NVIDIA 声称它在 Terminal-Bench 2.1 上得 85.3，但在更难的 4.1 上只有 18.5。目前几乎没有独立的证据。
+
+### 4. Muse Glimmer 1.5 30B：小小的惊喜
+
+*美国 · Apache-2.0 · 30B，稠密 · 文字、图像和视频*
+
+[Meta 的模型](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4)打破了我的两条规则。它是稠密的，而且是 4 位的。但它是*按 4 位训练*出来的，据 Meta 说平均准确率损失约 1.3%；而且在最难的智能体基准测试上，它和 Mistral 5 Nano 得分相当，大小却只有后者的四分之一左右。配上它的草稿模型，一位[论坛用户用 SGLang 写代码时得到了约 50 tok/s](https://forums.developer.nvidia.com/t/393000)，我在代码上测得 52。两个引擎都有支持它的 arm64 镜像。
+
+BF16 版本也装得下，但一个 60 GB 的稠密模型，在不用推测解码时的上限约为 4.6 tok/s。我会跳过它。
+
+## 它们相比如何
+
+<BarChart
+  title="Terminal-Bench 4.1：又难又长的智能体任务"
+  unit="%"
+  rows={[
+    {label: 'Muse Glimmer 1.5 30B', value: 34.9, note: 'Artificial Analysis，引自模型卡'},
+    {label: 'Mistral 5 Nano', value: 32.8, note: 'Artificial Analysis，引自模型卡。其网站现在显示 33.8。'},
+    {label: 'Qwen3.8-Flash-Next', value: 24.2, note: 'Artificial Analysis，引自 Mistral 的模型卡'},
+    {label: 'Qwen4-35B-A3B', value: 21.2, note: 'Artificial Analysis，引自两份模型卡。其网站现在显示 21.7。'},
+    {label: 'Cascade-3 30B-A3B', value: 18.5, note: 'NVIDIA 自己跑的，配置不同', muted: true},
+  ]}
+  caption="蓝色：由 Artificial Analysis 运行。灰色：由模型厂商自己运行，因此不能直接比较。这些测试不是在 Spark 上跑的，并且使用了每个模型的最高推理强度。"
+  tableLabel="以表格显示"
+/>
+
+<BarChart
+  title="公布的速度：一台 Spark，一个用户"
+  unit="tok/s"
+  rows={[
+    {label: 'Cascade-3, FP8 + DFlash2', value: 73.4, note: '由草稿模型的作者测量，编程任务，开启思考'},
+    {label: 'Mistral 5 Nano，8 位主干', value: 52, note: '社区构建，变体 B。按原样发布的精度是 29.3。'},
+    {label: 'Muse Glimmer 1.5, NVFP4 + DFlash2', value: 50, note: '论坛用户，SGLang，编程，报告为 50 到 53'},
+    {label: 'Cascade-3, BF16 + DFlash2', value: 47, note: '由草稿模型的作者测量，编程任务，开启思考'},
+    {label: 'Qwen4 FP8，我的集群现状', value: 37, note: '我用真实答案的测量，使用 3 token MTP', muted: true},
+  ]}
+  caption="每根蓝色条都是不同的人用不同的提示词做的测试。把它理解为“都够用”，而不是排名。"
+  tableLabel="以表格显示"
+/>
+
+推测解码让这些数字变得难以捉摸。它靠向前猜，而代码比散文好猜，所以编程测试看起来总是更快。
+
+## 社区怎么说
+
+我读了 NVIDIA DGX Spark 论坛、Hacker News、模型卡和基准测试仓库。Reddit 屏蔽了自动读取，所以这里**缺少** r/LocalLLaMA。
+
+- **在单台 Spark 上**，大家谈得最多的是 Qwen3.8-Flash-Next、Qwen4-35B，以及从上周开始的 Mistral 5 Nano。
+- **有两台 Spark 的人**大多在跑 DeepSeek V4.1 Flash。
+- **更快不是免费的。** 在一次针对 Qwen4 的 [57 个任务的测试](https://forums.developer.nvidia.com/t/391526)里，一套普通的 vLLM 配置得了 70.9 分，两套更快的自定义配置得了 58.0 和 56.2。那次 vLLM 是在另一块 GPU 上跑的，所以对比并不完美，但这正是我每用一个提速技巧之后都要检查质量的原因。
+
+## 我没选的
+
+| 模型 | 原因 |
+|---|---|
+| DeepSeek V4.1 Flash、GLM-5.3 Flash、MiniMax M3.1 Flash、Mistral 5 Flash | 250 到 510 GB。需要 2 到 3 位的权重，或者更多机器。 |
+| Qwen3.8-Flash-Next FP4 | 内存吃紧，大部分是 4 位，而 Nano 更小、得分还更高 |
+| Nemotron 3.5 Super VL 120B | 更老，也不更快，还有一位用户报告直接断电 |
+| gpt-oss-120b | 经典之作，但来自 2025 年 8 月，之后已被超越 |
+| Ling-3.2-air | 有意思，但目前只有社区量化版 |
+
+## 我现在会怎么做
+
+1. **继续以 Qwen4 为默认。** 它读得快，通过了每一项检查，而且这里的每个服务都已经能用它。
+2. **认真试用 Mistral 5 Nano**，用智能体工作来试，而不只是测速度。别人在无人值守运行时遇到的循环，是我要留意的。
+3. **弄清 Cascade-3 为什么会漏掉东西**，然后才用它处理长内容。第一个测试是去掉推测器再跑。
+4. **把 Muse 留给短任务。** 它很小，但按我用的设置，它仍然不能和 Qwen4 同时装下。
+
+它们轮流上场。这么大的模型，Spark 一次只装得下一个。

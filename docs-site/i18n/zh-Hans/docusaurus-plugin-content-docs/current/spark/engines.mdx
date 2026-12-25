@@ -1,0 +1,153 @@
+---
+title: "从内部看 vLLM 和 SGLang"
+sidebar_label: vLLM 与 SGLang
+description: 2026 年末两大推理引擎有何不同，各自能让你看到什么，以及它们在一台 DGX Spark 上跑同一个模型的对比。
+tags: [ai, inference, vllm, sglang, spark, metrics]
+repo_path: services/vllm/
+---
+
+import BarChart from '@site/src/components/BarChart';
+import v from '@site/src/data/qwen4-35b-fp8-vllm.json';
+import s1 from '@site/src/data/qwen4-35b-fp8-sglang.json';
+import s3 from '@site/src/data/qwen4-35b-fp8-sglang-mtp3.json';
+
+# 从内部看 vLLM 和 SGLang
+
+**先说句实话：** 我加入 SGLang 是为了弄懂推理引擎是怎么工作的，而不是因为我需要更快。结果在我的 Spark 上，它写得稍快一些，而 vLLM 读提示词更快。两年来它们一直在互相借鉴最好的点子，所以老博客文章里所谓的"区别"大多已经消失了。剩下的那些值得弄明白。
+
+:::note[状态，2026-12-24]
+两者都已安装在 Spark 上，也都跑过同一个 Qwen4 文件。提供服务的是 vLLM。SGLang 平时缩到零，需要时再启动，因为一次只装得下一个模型。
+:::
+
+## 引擎到底在做什么
+
+语言模型是一个函数：接收 token，再预测一个。引擎就是围绕它、让这件事负担得起的一切：
+
+```mermaid
+flowchart LR
+    R["请求"] --> Q["队列"]
+    Q --> S["调度器<br/>这一步轮到谁？"]
+    S --> P["预填充<br/>读取提示词"]
+    S --> D["解码<br/>每步写一个 token"]
+    P --> KV[("KV 缓存<br/>模型的工作记忆")]
+    KV --> D
+    D --> SP["推测<br/>猜几个，验证一次"]
+    SP --> D
+    D --> O["解析器<br/>推理、工具调用"]
+    KV -.->|"复用共享前缀"| P
+```
+
+- **预填充（prefill）** 读取提示词。它受算力限制，决定你要等多久才能看到第一个字。
+- **解码（decode）** 写出答案，一次一步。每一步都要从内存读取全部激活权重，所以它受内存带宽限制。Spark 大约有 273 GB/s，只是数据中心 GPU 的一小部分。这就是为什么这台机器喜欢混合专家模型：它们每个 token 只碰几十亿个参数。
+- **KV 缓存** 保存模型已经读过的内容。一段很长的智能体对话大部分都是 KV 缓存，所以它的大小决定了能同时装下多少段长对话。
+
+## 现在两者都有的
+
+连续批处理、分页 KV 缓存、前缀缓存、分块预填充、重叠调度、基于 xgrammar 的结构化输出、推测解码（EAGLE、MTP、DFlash）、把预填充和解码拆分到不同 worker，以及 OpenAI 风格的 API。
+
+## 仍然不同的
+
+| | vLLM | SGLang |
+|---|---|---|
+| **寻找可复用的前缀** | [对固定大小的块](https://docs.vllm.ai/en/latest/design/prefix_caching/)连同它之前的所有内容一起做哈希 | 维护一棵 token 序列的基数树（RadixAttention） |
+| **谁先来** | [解码优先](https://docs.vllm.ai/en/latest/configuration/optimization/)，再用提示词分块填满剩余预算 | [只要能跑就先跑一个预填充批次](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/managers/scheduler.py)；混合需要用 `--enable-mixed-chunk` 主动开启 |
+| **KV 缓存用完时** | "抢占"（preempt）一个请求 | "撤回"（retract）一个请求，用 [`--schedule-conservativeness`](https://docs.sglang.io/docs/advanced_features/hyperparameter_tuning) 调节 |
+| **GPU 之外的缓存** | 自己的 KV 卸载连接器 | [HiCache](https://docs.sglang.io/docs/advanced_features/hicache_design)：同一棵树延伸到 GPU、主机内存和磁盘 |
+| **编程模型** | 只有 API | API，外加一种用于分支提示词的前端语言 |
+
+其中两点在 Spark 上的表现不一样：
+
+- **主机内存这一层缓存在这里应该收益很小。** 在 Spark 上，主机内存和 GPU 内存是同一块物理内存。有意思的是 NVMe 硬盘那一层。这是我的推断，而且很容易验证。
+- **对混合架构模型来说，基数树没那么重要。** Qwen4 把注意力层和循环层混在一起。一个前缀只能复用到某个已保存的[循环状态检查点](https://docs.sglang.io/docs/advanced_features/hybrid_cache_checkpoints)为止。我的 vLLM 从它那一侧显示了同样的事：它报告的缓存块是 2,176 个 token，所以比这更短的共享前缀什么也省不了。
+
+## 在 Spark 上谁更快？ {#who-is-faster-on-a-spark}
+
+<BarChart
+  title="一个请求，30K token 的提示词"
+  unit="tok/s"
+  rows={[
+    {label: 'SGLang，向前猜 1 个', value: Math.round(s1.context[2].decode_tok_s * 10) / 10, note: `3 次运行的范围：${s1.context[2].decode_min} 到 ${s1.context[2].decode_max}`},
+    {label: 'SGLang，向前猜 3 个', value: Math.round(s3.context[2].decode_tok_s * 10) / 10, note: `3 次运行的范围：${s3.context[2].decode_min} 到 ${s3.context[2].decode_max}`},
+    {label: 'vLLM，向前猜 3 个', value: Math.round(v.context[2].decode_tok_s * 10) / 10, note: `3 次运行的范围：${v.context[2].decode_min} 到 ${v.context[2].decode_max}`},
+  ]}
+  caption="同一台 Spark、同一个 FP8 文件、同样的 8 位 KV 缓存、同一个脚本。测量于 2026-12-24。"
+  tableLabel="以表格显示"
+/>
+
+<BarChart
+  title="四个并行请求，总计"
+  unit="tok/s"
+  rows={[
+    {label: 'SGLang，向前猜 1 个', value: Math.round(s1.load[1].total_tok_s * 10) / 10, note: `每个请求约 ${Math.round(s1.load[1].per_request_decode_tok_s)} tok/s`},
+    {label: 'SGLang，向前猜 3 个', value: Math.round(s3.load[1].total_tok_s * 10) / 10, note: `每个请求约 ${Math.round(s3.load[1].per_request_decode_tok_s)} tok/s`},
+    {label: 'vLLM，向前猜 3 个', value: Math.round(v.load[1].total_tok_s * 10) / 10, note: `每个请求约 ${Math.round(v.load[1].per_request_decode_tok_s)} tok/s`},
+  ]}
+  tableLabel="以表格显示"
+/>
+
+我的发现：
+
+1. **设置相同时，SGLang 写得快 5% 到 15%**，取决于提示词长度。四个请求并行时，总量也多 25%。
+2. **只向前猜一个 token 胜过猜三个**，又快了 3% 到 14%。我还没在 vLLM 上试过，所以图里 SGLang 的领先可能有一部分只是调优的结果。
+3. **vLLM 读得更快。** 30K 的新提示词用了 6.0 秒，SGLang 是 7.0 秒；90K 是 20.7 秒对 23.5 秒。Spark 的[降频问题](./index.mdx)影响了其中一些运行，所以我更相信方向，而不是差距的大小。
+4. **SGLang 留出了更多上下文空间**，约 500K token，vLLM 是 257K。但我给两者的内存设置不同，所以这不是对等的比较。
+5. **它启动更慢**，约 6 分钟，vLLM 约 3 分钟。
+
+我还对两者跑了一小组检查：普通回答、分离的推理内容、工具调用、被引用的工具调用、一张图片，以及藏在长提示词里的一个事实。两者全部通过。
+
+### 别人测到的结果
+
+<BarChart
+  title="单用户，一台 DGX Spark 上的 Qwen4-35B-A3B"
+  unit="tok/s"
+  rows={[
+    {label: 'llama.cpp, Q8 GGUF', value: 58, note: '社区测试。权重文件不同，所以不是纯粹的引擎对比。'},
+    {label: 'SGLang，FP8，1 token MTP', value: 47.6, note: '社区测试，调优过的推测解码。'},
+    {label: 'vLLM，FP8，已调优', value: 47, note: '社区测试，报告为 46 到 48。'},
+    {label: 'SGLang，FP8，cookbook 设置', value: 29.1, note: '社区测试，官方公布的 3 token MTP 配方。'},
+    {label: 'vLLM，FP8，我的集群', value: 37.8, note: '我在 2026-12-24 的测量，约 1K 提示词，3 token MTP。客户端和提示词与其他各项不同。', muted: true},
+  ]}
+  caption="蓝色：同一位社区测试者，同一台 Spark。灰色：我自己的基线。请在同一颜色内比较，不要跨颜色比较。"
+  tableLabel="以表格显示"
+/>
+
+蓝色条来自[一份公开的测试](https://github.com/tsarihan/qwen4-35b-a3b-fp8-official-engines-dgx-spark-playbook)，我只复现了一部分：我的 SGLang 在猜三个时远没有那么慢。有三点很突出：
+
+1. **设置比引擎更重要。** 同一个 SGLang 构建，把向前猜三个 token 改成猜一个，就从 29 升到了 48 tok/s。我看到了同样的方向，但差距小得多。
+2. **高负载下，vLLM 拉开了差距**：128 个并行请求时总计 786 tok/s，而 SGLang 在 32 个并行请求时是 407。家用智能体环境永远到不了那个程度。
+3. **内存配置不同。** vLLM 把 n-gram 表放在 NVMe 上，SGLang 没有，所以这个对比并不干净。
+
+## 每个引擎让我看到什么
+
+这是我最在意的部分。两者都暴露 Prometheus 指标，而且大多数信号可以一一对应：
+
+| 我想知道什么 | vLLM（`vllm:`） | SGLang（`sglang:`） |
+|---|---|---|
+| 第一个 token 要等多久？ | `time_to_first_token_seconds` | 同名 |
+| 输出流有多顺滑？ | `inter_token_latency_seconds` | 同名 |
+| 整个请求的时间 | `e2e_request_latency_seconds` | 同名 |
+| 卡在队列里的时间 | `request_queue_time_seconds` | `queue_time_seconds` |
+| 正在运行和等待的 | `num_requests_running`、`num_requests_waiting` | `num_running_reqs`、`num_queue_reqs` |
+| KV 缓存有多满？ | `kv_cache_usage_perc` | `token_usage` |
+| 前缀缓存起作用了吗？ | `prefix_cache_hits` / `prefix_cache_queries` | `cached_tokens_total` / `prompt_tokens_total` |
+| 推测的猜测准不准？ | `spec_decode_num_accepted_tokens` / `spec_decode_num_draft_tokens` | `spec_accept_rate`、`spec_accept_length` |
+| 因内存不足被踢出的请求 | `num_preemptions` | `num_retracted_requests_total` |
+| 估算的计算量和内存流量 | `estimated_flops_per_gpu` 等 | 同名 |
+
+这些名字来自 [vLLM](https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/v1/metrics/loggers.py) 和 [SGLang](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/observability/metrics_collector.py) 的源代码。SGLang 只有加上 `--enable-metrics` 才会导出它们，而最后一行在两个引擎上都需要 `--enable-mfu-metrics`。
+
+我的 [Grafana](../observability/prometheus-grafana.md) 原本有一个 vLLM 仪表盘，画出了延迟、排队、KV 缓存、前缀命中和抢占。它**没有**画推测解码，尽管 vLLM 一直都在导出这项数据。新的 **LLM engines** 仪表盘把两个引擎放在同一组面板上，并加上了推测解码的数字。
+
+比计数器更深入一步：
+
+- **性能剖析。** 两者都有 `/start_profile` 和 `/stop_profile`，生成的 trace 可以在 [Perfetto](https://ui.perfetto.dev/) 里打开。你能看到每个解码步骤里的每个 kernel。
+- **链路追踪。** 两者都能发送 OpenTelemetry span，所以可以在 Tempo 里跟踪一个请求走过队列、预填充和解码的全过程。
+- **KV 事件。** 两者都能发布缓存块被存储和被驱逐的事件（`--kv-events-config`）。这就是绘制缓存实时画面所需的原始数据流。
+
+## 安装过程教会我的事
+
+- **镜像：** `lmsysorg/sglang:qwen4`，按 digest 固定。它是 arm64 的，带 CUDA 13.0，与 Spark 的 580 驱动匹配，而且 SGLang 为我已有的检查点发布了一份 [Spark 配方](https://docs.sglang.io/cookbook/autoregressive/Qwen/Qwen4-35B-A3B)。Muse Glimmer 需要另一个 SGLang 镜像。
+- **内存设置在这里是另一个意思。** vLLM 的设置是整台机器的一个比例。SGLang 的 `--mem-fraction-static` 针对的是启动时*空闲*的内存，在我的 Spark 上大约 90 GB。设为 0.60 时它无法启动，0.75 就可以。
+- **健康检查会运行模型。** SGLang 的 `/health` 默认会生成一个 token。引擎忙的时候，这对 Kubernetes 来说太慢，于是 pod 被标记为未就绪。`SGLANG_ENABLE_HEALTH_ENDPOINT_GENERATION=false` 可以关掉它。
+- **自己设定缓存精度。** SGLang 默认把这个模型的 KV 缓存设为[这颗芯片上的 4 位](https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/arg_groups/model_overrides/qwen4_exp.py)，而我的 vLLM 用的是 8 位。我把两边都设为 8 位，否则对比不公平。
+- **一个没有咬到我的 bug。** 有人报告使用 Qwen4 时，[被引用的工具调用会被当成真正的调用](https://github.com/sgl-project/sglang/issues/57895)。我只测了一次，通过了，但这不足以说明它已经修好。

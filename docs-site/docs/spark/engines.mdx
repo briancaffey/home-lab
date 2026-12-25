@@ -1,0 +1,150 @@
+---
+title: "vLLM and SGLang, From the Inside"
+sidebar_label: "vLLM and SGLang"
+description: How the two big inference engines differ in late 2026, what each one lets you see, and how they compare on the same model on one DGX Spark.
+tags: [ai, inference, vllm, sglang, spark, metrics]
+repo_path: services/vllm/
+---
+
+import BarChart from '@site/src/components/BarChart';
+import v from '@site/src/data/qwen4-35b-fp8-vllm.json';
+import s1 from '@site/src/data/qwen4-35b-fp8-sglang.json';
+import s3 from '@site/src/data/qwen4-35b-fp8-sglang-mtp3.json';
+
+# vLLM and SGLang, From the Inside
+
+**The quick honest take:** I'm adding SGLang to learn how an inference engine works, not because I needed the speed. It turned out to be a bit faster at writing on my Spark, while vLLM is faster at reading prompts. The two have copied each other's best ideas for two years, so most of what the old blog posts call "the difference" is gone. What's left is worth understanding.
+
+:::note[Status, 2026-12-24]
+Both are installed on the Spark and both have run the same Qwen4 file. vLLM is the one serving. SGLang is scaled to zero until I want it, because only one model fits at a time.
+:::
+
+## What an engine actually does
+
+A language model is a function that takes tokens and predicts one more. An engine is everything around it that makes that affordable:
+
+```mermaid
+flowchart LR
+    R["requests"] --> Q["queue"]
+    Q --> S["scheduler<br/>who runs this step?"]
+    S --> P["prefill<br/>read the prompt"]
+    S --> D["decode<br/>write one token per step"]
+    P --> KV[("KV cache<br/>the model's working memory")]
+    KV --> D
+    D --> SP["speculation<br/>guess several, verify once"]
+    SP --> D
+    D --> O["parsers<br/>reasoning, tool calls"]
+    KV -.->|"reuse a shared prefix"| P
+```
+
+- **Prefill** reads the prompt. It is limited by compute, and it sets how long you wait for the first word.
+- **Decode** writes the answer, one step at a time. Every step has to read all the active weights from memory, so it is limited by memory bandwidth. The Spark has about 273 GB/s, a small fraction of what a datacenter GPU has. That is why this machine likes mixture-of-experts models, which only touch a few billion parameters per token.
+- **The KV cache** holds what the model has already read. A long agent conversation is mostly KV cache, so its size decides how many long conversations fit at once.
+
+## Now the same in both
+
+Continuous batching, paged KV cache, prefix caching, chunked prefill, overlapped scheduling, structured output with xgrammar, speculative decoding (EAGLE, MTP, DFlash), splitting prefill and decode across workers, and an OpenAI-style API.
+
+## Still different
+
+| | vLLM | SGLang |
+|---|---|---|
+| **Finding a reusable prefix** | [Hashes fixed-size blocks](https://docs.vllm.ai/en/latest/design/prefix_caching/) together with everything before them | Keeps a radix tree of token sequences (RadixAttention) |
+| **Who goes first** | [Decodes first](https://docs.vllm.ai/en/latest/configuration/optimization/), then fills leftover budget with prompt chunks | [Runs a prefill batch when it can](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/managers/scheduler.py); mixing is opt-in with `--enable-mixed-chunk` |
+| **Out of KV cache** | "Preempts" a request | "Retracts" a request, tuned with [`--schedule-conservativeness`](https://docs.sglang.io/docs/advanced_features/hyperparameter_tuning) |
+| **Cache beyond the GPU** | Its own KV offloading connectors | [HiCache](https://docs.sglang.io/docs/advanced_features/hicache_design): the same tree extended over GPU, host RAM and disk |
+| **Programming model** | API only | API plus a frontend language for branching prompts |
+
+Two of those play out differently on a Spark:
+
+- **A host-RAM cache tier should gain very little here.** On the Spark, host RAM and GPU memory are the same physical memory. The interesting tier is the NVMe drive. That is my inference, and it's easy to test.
+- **The radix tree matters less for hybrid models.** Qwen4 mixes attention with recurrent layers. A prefix is only reusable up to a saved [recurrent-state checkpoint](https://docs.sglang.io/docs/advanced_features/hybrid_cache_checkpoints). My vLLM shows the same thing from its side: it reports a cache block of 2,176 tokens, so a shared prefix shorter than that saves nothing.
+
+## Who is faster on a Spark?
+
+<BarChart
+  title="One request, 30K-token prompt"
+  unit="tok/s"
+  rows={[
+    {label: 'SGLang, 1 guess ahead', value: Math.round(s1.context[2].decode_tok_s * 10) / 10, note: `Range over 3 runs: ${s1.context[2].decode_min} to ${s1.context[2].decode_max}`},
+    {label: 'SGLang, 3 guesses ahead', value: Math.round(s3.context[2].decode_tok_s * 10) / 10, note: `Range over 3 runs: ${s3.context[2].decode_min} to ${s3.context[2].decode_max}`},
+    {label: 'vLLM, 3 guesses ahead', value: Math.round(v.context[2].decode_tok_s * 10) / 10, note: `Range over 3 runs: ${v.context[2].decode_min} to ${v.context[2].decode_max}`},
+  ]}
+  caption="Same Spark, same FP8 file, same 8-bit KV cache, same script. Measured 2026-12-24."
+/>
+
+<BarChart
+  title="Four requests at once, total"
+  unit="tok/s"
+  rows={[
+    {label: 'SGLang, 1 guess ahead', value: Math.round(s1.load[1].total_tok_s * 10) / 10, note: `About ${Math.round(s1.load[1].per_request_decode_tok_s)} tok/s for each request`},
+    {label: 'SGLang, 3 guesses ahead', value: Math.round(s3.load[1].total_tok_s * 10) / 10, note: `About ${Math.round(s3.load[1].per_request_decode_tok_s)} tok/s for each request`},
+    {label: 'vLLM, 3 guesses ahead', value: Math.round(v.load[1].total_tok_s * 10) / 10, note: `About ${Math.round(v.load[1].per_request_decode_tok_s)} tok/s for each request`},
+  ]}
+/>
+
+What I found:
+
+1. **With the same settings, SGLang wrote 5 to 15% faster**, depending on prompt length. It also gave 25% more in total with four requests.
+2. **Guessing one token ahead beat guessing three**, by another 3 to 14%. I haven't tried that on vLLM yet, so part of SGLang's lead in these charts may just be tuning.
+3. **vLLM reads faster.** A new 30K prompt took 6.0 seconds against 7.0, and 90K took 20.7 against 23.5. The Spark's [throttling problem](./index.mdx) touched some of these runs, so I trust the direction more than the size.
+4. **SGLang left more room for context**, about 500K tokens against 257K for vLLM. I gave the two different memory settings, so this isn't a like-for-like result.
+5. **It starts more slowly**, about 6 minutes against 3.
+
+I also ran a small set of checks on both: a plain answer, separated reasoning, a tool call, a quoted tool call, an image and a fact hidden in a long prompt. Both passed all of them.
+
+### What other people measured
+
+<BarChart
+  title="One user, Qwen4-35B-A3B on one DGX Spark"
+  unit="tok/s"
+  rows={[
+    {label: 'llama.cpp, Q8 GGUF', value: 58, note: 'Community run. Different weights file, so not a pure engine comparison.'},
+    {label: 'SGLang, FP8, 1-token MTP', value: 47.6, note: 'Community run, tuned speculation.'},
+    {label: 'vLLM, FP8, tuned', value: 47, note: 'Community run, reported as 46 to 48.'},
+    {label: 'SGLang, FP8, cookbook settings', value: 29.1, note: 'Community run, the published 3-token MTP recipe.'},
+    {label: 'vLLM, FP8, my cluster', value: 37.8, note: 'My measurement on 2026-12-24, about 1K prompt, 3-token MTP. Different client and prompts from the rest.', muted: true},
+  ]}
+  caption="Blue: one community tester on one Spark. Gray: my own baseline. Compare within a color, not across."
+/>
+
+The blue bars come from [one published test](https://github.com/tsarihan/qwen4-35b-a3b-fp8-official-engines-dgx-spark-playbook) that I only partly reproduced: my SGLang wasn't nearly as slow with three guesses. Three things stand out:
+
+1. **Settings beat engines.** The same SGLang build went from 29 to 48 tok/s by guessing one token ahead instead of three. I saw the same direction, with a much smaller gap.
+2. **Under load, vLLM pulled away**: 786 tok/s in total at 128 parallel requests, against 407 at 32 for SGLang. A home agent setup never gets there.
+3. **The memory setups differed.** vLLM had its n-gram table on NVMe and SGLang did not, so the comparison isn't clean.
+
+## What each engine lets me see
+
+This is the part I care about most. Both expose Prometheus metrics, and most signals map one to one:
+
+| What I want to know | vLLM (`vllm:`) | SGLang (`sglang:`) |
+|---|---|---|
+| How long until the first token? | `time_to_first_token_seconds` | same name |
+| How smooth is the stream? | `inter_token_latency_seconds` | same name |
+| Whole request time | `e2e_request_latency_seconds` | same name |
+| Time stuck in the queue | `request_queue_time_seconds` | `queue_time_seconds` |
+| Running and waiting | `num_requests_running`, `num_requests_waiting` | `num_running_reqs`, `num_queue_reqs` |
+| How full is the KV cache? | `kv_cache_usage_perc` | `token_usage` |
+| Is the prefix cache working? | `prefix_cache_hits` / `prefix_cache_queries` | `cached_tokens_total` / `prompt_tokens_total` |
+| Are the speculative guesses good? | `spec_decode_num_accepted_tokens` / `spec_decode_num_draft_tokens` | `spec_accept_rate`, `spec_accept_length` |
+| Requests thrown out for lack of memory | `num_preemptions` | `num_retracted_requests_total` |
+| Estimated compute and memory traffic | `estimated_flops_per_gpu` and friends | same names |
+
+The names come from the [vLLM](https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/v1/metrics/loggers.py) and [SGLang](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/observability/metrics_collector.py) source. SGLang only exports them with `--enable-metrics`, and the last row needs `--enable-mfu-metrics` on both.
+
+My [Grafana](../observability/prometheus-grafana.md) had a vLLM dashboard with latency, queueing, KV cache, prefix hits and preemptions. It did **not** chart speculative decoding, although vLLM had been exporting it all along. The new **LLM engines** dashboard puts both engines on the same panels and adds the speculation numbers.
+
+Going deeper than counters:
+
+- **Profiles.** Both have `/start_profile` and `/stop_profile`, and the trace opens in [Perfetto](https://ui.perfetto.dev/). You see every kernel in every decode step.
+- **Traces.** Both can send OpenTelemetry spans, so one request can be followed through the queue, prefill and decode in Tempo.
+- **KV events.** Both can publish cache blocks being stored and evicted (`--kv-events-config`). That's the raw feed for a live picture of the cache.
+
+## What the install taught me
+
+- **Image:** `lmsysorg/sglang:qwen4`, pinned by digest. It is arm64 with CUDA 13.0, which matches the Spark's 580 driver, and SGLang publishes a [Spark recipe](https://docs.sglang.io/cookbook/autoregressive/Qwen/Qwen4-35B-A3B) for the checkpoint I already had. Muse Glimmer needs a different SGLang image.
+- **The memory setting means something else here.** vLLM's is a share of the whole machine. SGLang's `--mem-fraction-static` applies to what was *free* when it started, about 90 GB on my Spark. At 0.60 it wouldn't start. At 0.75 it does.
+- **The health check runs the model.** By default SGLang's `/health` generates a token. When the engine was busy, that was too slow for Kubernetes, which marked the pod as not ready. `SGLANG_ENABLE_HEALTH_ENDPOINT_GENERATION=false` turns it off.
+- **Set the cache precision yourself.** SGLang defaults this model's KV cache to [4-bit on this chip](https://github.com/sgl-project/sglang/blob/v1.0.1/python/sglang/srt/arg_groups/model_overrides/qwen4_exp.py), while my vLLM uses 8-bit. I set 8-bit on both, or the comparison would be unfair.
+- **A bug that didn't bite.** There's a report of [quoted tool calls being treated as real ones](https://github.com/sgl-project/sglang/issues/57895) with Qwen4. My one test of it passed, which isn't enough to call it fixed.

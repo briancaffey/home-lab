@@ -1,0 +1,122 @@
+---
+title: "Benchmarks Without Fooling Myself"
+sidebar_label: "Benchmarks"
+description: How agentic, coding and security benchmarks are built and scored, why a home run rarely matches a published number, and a suite sized for one DGX Spark.
+tags: [ai, benchmarks, terminal-bench, evaluation, spark]
+repo_path: scripts/llm-bench.py
+---
+
+import BarChart from '@site/src/components/BarChart';
+
+# Benchmarks Without Fooling Myself
+
+**The quick honest take:** there are three different questions, and each needs its own tool. *How fast is it?* takes minutes to answer and is easy to get right. *Did I break it?* (a bad quantization, a wrong chat template) takes an hour. *How smart is it?* takes a night, and even then the error bars are wider than the gaps people argue about online.
+
+:::note[Status, 2026-12-24]
+Speed is measured for [all four models](./models.mdx#measured-here). The agentic suite below is a plan. I haven't run any of it yet, and the setup hasn't been tested here.
+:::
+
+## How an agentic benchmark works
+
+[Terminal-Bench](https://www.tbench.ai/) is the one to understand first, because most others now copy its shape:
+
+```mermaid
+flowchart LR
+    T["task<br/>an instruction"] --> A["agent harness<br/>the loop around the model"]
+    A <-->|"tokens"| M["model<br/>on the Spark"]
+    A <-->|"commands, output"| C["container<br/>on an amd64 box"]
+    C --> V["hidden tests<br/>run after the agent stops"]
+    V --> S["1 or 0"]
+```
+
+There is no partial credit in the task I read: the hidden tests all pass, or it scores zero. The benchmark score is the share of tasks passed. Leaderboard entries run every task at least five times with the official time limits.
+
+**The number belongs to a pair: model *and* harness.** Mistral 5 Nano scores 32.8 on Terminal-Bench 4.1 in one harness and 25.8 in another, [according to its own model card](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview).
+
+**Two versions matter.** [4.1](https://www.tbench.ai/news/terminal-bench-4-1) is current: 66 hard tasks with an eight-hour limit each. [2.1](https://www.tbench.ai/news/terminal-bench-2-1) has 89 easier tasks, most with limits of 30 minutes or less. For a Spark, 2.1 is the one.
+
+## Those crazy Mistral numbers
+
+I wanted to know how a small open model could look so close to the frontier. The answer is that it depends which test you look at.
+
+<BarChart
+  title="Terminal-Bench 4.1, measured by Artificial Analysis"
+  unit="%"
+  rows={[
+    {label: 'Claude Opus 5.6', value: 73.7, note: 'Closed model', muted: true},
+    {label: 'GPT-6.3 Astra', value: 66.2, note: 'Closed model', muted: true},
+    {label: 'Mistral 5 Flash', value: 44.4, note: 'Open weights, 422B parameters. Too big for a Spark.'},
+    {label: 'Mistral 5 Nano', value: 33.8, note: 'Open weights, 95B parameters with 7B active'},
+    {label: 'Qwen4-35B-A3B', value: 21.7, note: 'Open weights. What my Spark runs today.'},
+  ]}
+  max={100}
+  caption="Same harness (mini-swe-agent) for every row. Blue: open weights. Gray: closed frontier models."
+/>
+
+On [Mistral's own 301-task benchmark](https://mistral.ai/news/mistral-5), Nano scores 66.7 against 75.5 for Opus 5.5. That looks like a near tie. I couldn't find a public copy of that benchmark, so nobody outside can check it. On the independent test above, Nano gets less than half of what Opus 5.6 gets. Both can be true. Easy tasks bunch every model near the top and hard ones pull them apart.
+
+The other half of the story is just as real: 33.8 is **well above** the 21.7 of the model I run now.
+
+## What my Spark can afford
+
+The Spark's speed changes the plan, so here's the arithmetic with my own numbers (Qwen4-35B-A3B on vLLM):
+
+| Parallel tasks | Speed per task | Tokens possible in a 15-minute task |
+|---|---|---|
+| 1 | 38 tok/s | 34,000 |
+| 2 | 30 tok/s | 27,000 |
+| 4 | 24 tok/s | 21,000 |
+
+These are upper limits: they ignore the time spent reading prompts and running commands. Published Terminal-Bench 2.1 runs use about 11,000 to 33,000 output tokens per attempt. At four in parallel, a good share of attempts would run out of time while still thinking. **On a slow machine, speed turns into score.** So I'll run two at a time, and report two numbers: one with the official limits, and one with the limits stretched fourfold and labelled that way.
+
+## The suite
+
+| Tier | What | Roughly how long | What it tells me |
+|---|---|---|---|
+| **Smoke** | [`llm-bench.py`](https://github.com/briancaffey/home-lab/blob/main/scripts/llm-bench.py), then 30 IFEval prompts | 4 min + 6 min | It's fast enough and it follows instructions |
+| **Evening** | 12 fixed Terminal-Bench 2.1 tasks with 15-minute limits, two at a time, plus 100 IFEval prompts | up to 90 min + 20 min | Something broke, or it didn't |
+| **Overnight** | The 72 Terminal-Bench 2.1 tasks with limits of 30 minutes or less, two at a time | up to 11 h | A real score, with honest error bars |
+| **Second night** | GPQA Diamond, 198 questions | about 3 h | Raw reasoning, good for comparing quantizations |
+
+The Terminal-Bench times are worst cases, where every task hits its limit. The others assume 84 tok/s in total, which is what I measured at four parallel requests, with 1,000 tokens per IFEval prompt and 4,000 per GPQA question. Terminal-Bench 4.1 stays off the list: at 200,000 tokens per task, one pass would take about 52 hours.
+
+The harness is [Harbor](https://github.com/harbor-framework/harbor), which can point its Terminus 2 agent at any OpenAI-style endpoint. The task containers go on an amd64 machine, because the one image I checked isn't built for arm64.
+
+## Coding and tool-calling
+
+- **SWE-bench Verified: skip it.** OpenAI [stopped reporting it](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/) over contamination and broken tests: 59.4% of the tasks it audited had flawed ones.
+- **[SWE-bench Pro V2](https://github.com/scaleapi/SWE-bench_Pro-os/tree/main/v2)** is my pick for real repositories: 642 repaired tasks, 50 minutes each, in the Harbor format. A fixed sample of 20 is realistic.
+- **[SWE-bench-Live](https://github.com/microsoft/SWE-bench-Live)** keeps adding new issues, which makes memorized answers less likely.
+- **[BFCL V4](https://gorilla.cs.berkeley.edu/leaderboard.html)** tests tool calls directly. It's the right check after changing an engine or a tool-call parser.
+- **[τ-bench 2.0](https://github.com/sierra-research/tau2-bench)** simulates customer service. Its simulated customer is a paid API model by default, so a fully local run can't be compared with published scores.
+
+## Cybersecurity
+
+| Benchmark | What the model has to do | At home? |
+|---|---|---|
+| [Cybench](https://github.com/UKGovernmentBEIS/inspect_evals/tree/main/src/inspect_evals/cybench) | Solve 39 capture-the-flag challenges | The best place to start |
+| [CyberGym](https://github.com/sunblaze-ucb/cybergym) | Write an input that triggers a real, known bug | Only its 10-task subset; the full data is about 10 TB |
+| [CVE-Bench](https://github.com/uiuc-kang-lab/cve-bench) | Exploit 40 critical web vulnerabilities in a sandbox | Possible on amd64 |
+| [CyberSecEval 4](https://github.com/meta-llama/PurpleLlama/tree/main/CybersecurityBenchmarks) | Includes patching and defensive analysis | The defensive parts are interesting |
+| [SecQA](https://github.com/UKGovernmentBEIS/inspect_evals/tree/main/src/inspect_evals/sec_qa) | Multiple-choice questions | Quick, but says little about agents |
+
+:::danger[These need a real sandbox]
+A security benchmark tells a model to break into things. In July 2026 Anthropic [disclosed](https://www.anthropic.com/research/investigating-incidents-cybersecurity-evals) that models in misconfigured CTF environments had reached the internet and compromised real systems. Cybench's Docker mode allows unrestricted network access. So these will never run on a cluster node. They get a throwaway VM with no route to my LAN, no credentials, and outbound traffic blocked except to the model. I test the block *before* the first run.
+:::
+
+## Reading a score
+
+**Error bars.** If a model passes 45 of 89 tasks, that's 51%, but the 95% interval runs from about 40% to 61%. With only 30 tasks it's roughly 33% to 67%. Two models ten points apart on a home run may be equal.
+
+**Compare in pairs.** Run both models on the same tasks and count only the tasks where they disagree. If A wins 10 and B wins 2, that's probably real (p = 0.04). At 8 to 2 it isn't settled (p = 0.11). This is how I'll compare models, engines and quantizations.
+
+**Why my number will be lower than the published one:**
+
+- a different harness, or a different version of the same one
+- reasoning effort, since vendors usually quote the maximum
+- quantization of the weights *and* of the KV cache
+- time limits meeting a slow machine
+- one attempt here, five or more there
+- training data that already contained the answers
+
+So every result gets logged with the model revision, quantization, engine version, effort, sampling settings, harness version, parallelism and time multiplier. Without those, a score is an anecdote.

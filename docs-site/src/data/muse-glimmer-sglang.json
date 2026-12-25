@@ -1,0 +1,70 @@
+{
+ "label": "Muse Glimmer 1.5 30B NVFP4 / SGLang",
+ "model": "muse-glimmer-1.5-30b",
+ "date": "2026-12-24",
+ "output_tokens": 256,
+ "repeats": 3,
+ "context": [
+  {
+   "target": 1000,
+   "prompt_tokens": 997,
+   "ttft_s": 1.255,
+   "prefill_tok_s": 794.229,
+   "decode_tok_s": null,
+   "e2e_s": null,
+   "decode_min": null,
+   "decode_max": null,
+   "ttft_best_s": 0.694,
+   "throttled": false
+  },
+  {
+   "target": 8000,
+   "prompt_tokens": 7112,
+   "ttft_s": 6.191,
+   "prefill_tok_s": 1080.306,
+   "decode_tok_s": 33.995,
+   "e2e_s": 13.86,
+   "decode_min": 29.58,
+   "decode_max": 35.59,
+   "ttft_best_s": 5.823,
+   "throttled": false
+  },
+  {
+   "target": 32000,
+   "prompt_tokens": 27332,
+   "ttft_s": 24.265,
+   "prefill_tok_s": 1126.403,
+   "decode_tok_s": 32.358,
+   "e2e_s": 31.271,
+   "decode_min": 30.71,
+   "decode_max": 36.39,
+   "ttft_best_s": 21.942,
+   "throttled": false
+  },
+  {
+   "target": 100000,
+   "prompt_tokens": 80606,
+   "ttft_s": 79.802,
+   "prefill_tok_s": 1003.537,
+   "decode_tok_s": 31.326,
+   "e2e_s": 87.911,
+   "decode_min": 27.42,
+   "decode_max": 37.83,
+   "ttft_best_s": 79.771,
+   "throttled": false
+  }
+ ],
+ "load": [],
+ "cached": {
+  "prompt_tokens": 27437,
+  "cold_ttft_s": 24.599,
+  "warm_ttft_s": 0.282
+ },
+ "natural_tok_s": {
+  "code": 51.8,
+  "prose": 53.0,
+  "maths": 62.3,
+  "all": 55.7
+ },
+ "note": "Forced-length decode at the 1K prompt and the load rows were repetition past the natural end; removed. Use natural_tok_s."
+}

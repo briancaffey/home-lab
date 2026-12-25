@@ -1,0 +1,86 @@
+{
+ "label": "Cascade-3 BF16 / vLLM",
+ "model": "nemotron-cascade-3",
+ "date": "2026-12-24",
+ "output_tokens": 256,
+ "repeats": 3,
+ "context": [
+  {
+   "target": 1000,
+   "prompt_tokens": 938,
+   "ttft_s": 0.345,
+   "prefill_tok_s": 2714.065,
+   "decode_tok_s": 26.83,
+   "e2e_s": 9.849,
+   "decode_min": 26.63,
+   "decode_max": 34.31,
+   "ttft_best_s": 0.345,
+   "throttled": false
+  },
+  {
+   "target": 8000,
+   "prompt_tokens": 7906,
+   "ttft_s": 1.103,
+   "prefill_tok_s": 7144.364,
+   "decode_tok_s": 24.567,
+   "e2e_s": 11.486,
+   "decode_min": 23.37,
+   "decode_max": 24.67,
+   "ttft_best_s": 0.949,
+   "throttled": false
+  },
+  {
+   "target": 32000,
+   "prompt_tokens": 30514,
+   "ttft_s": 4.859,
+   "prefill_tok_s": 6280.494,
+   "decode_tok_s": 22.468,
+   "e2e_s": 16.318,
+   "decode_min": 20.85,
+   "decode_max": 24.22,
+   "ttft_best_s": 4.196,
+   "throttled": false
+  },
+  {
+   "target": 100000,
+   "prompt_tokens": 89343,
+   "ttft_s": 17.316,
+   "prefill_tok_s": 5128.775,
+   "decode_tok_s": 21.451,
+   "e2e_s": 29.204,
+   "decode_min": 21.43,
+   "decode_max": 21.91,
+   "ttft_best_s": 17.285,
+   "throttled": false
+  }
+ ],
+ "load": [
+  {
+   "concurrency": 2,
+   "total_tok_s": 37.0,
+   "per_request_decode_tok_s": 19.63,
+   "ttft_s": 0.525
+  },
+  {
+   "concurrency": 4,
+   "total_tok_s": 57.53,
+   "per_request_decode_tok_s": 15.057,
+   "ttft_s": 0.707
+  }
+ ],
+ "cached": {
+  "prompt_tokens": 30796,
+  "cold_ttft_s": 4.852,
+  "warm_ttft_s": 0.494
+ },
+ "speculative": {
+  "acceptance": 0.171,
+  "accepted_per_draft": 1.2
+ },
+ "natural_tok_s": {
+  "code": 33.7,
+  "prose": 23.9,
+  "maths": 33.5,
+  "all": 30.3
+ }
+}

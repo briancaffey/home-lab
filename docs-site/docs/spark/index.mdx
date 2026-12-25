@@ -1,0 +1,84 @@
+---
+title: "The Spark Lab: What Can One DGX Spark Do?"
+sidebar_label: "Overview"
+description: Measured speed of the language model on my DGX Spark, what limits it, and how four models, two engines and an embedding pair compare on it.
+tags: [ai, inference, spark, benchmarks]
+repo_path: scripts/llm-bench.py
+---
+
+import BarChart from '@site/src/components/BarChart';
+import base from '@site/src/data/qwen4-35b-fp8-vllm.json';
+
+# The Spark Lab: What Can One DGX Spark Do?
+
+**The quick honest take:** the DGX Spark has a lot of memory and not much memory speed. It can hold models that no gaming GPU can, and it writes answers at a comfortable reading pace, not an instant one. This section is my attempt to replace opinions about it with measurements: which models are worth running, which engine to run them on, and how the results compare with the numbers people publish.
+
+| Page | The question it answers |
+|---|---|
+| [Choosing a model](./models.mdx) | Which open models fit, and which would I try first? |
+| [vLLM and SGLang](./engines.mdx) | What happens inside an engine, and how do I watch it? |
+| [Embedding models](./embeddings.mdx) | What should power search and RAG? |
+| [Benchmarks](./benchmarks.mdx) | How are models scored, and what can I run at home? |
+
+## The machine
+
+A DGX Spark is one NVIDIA GB10 chip with 128 GB of memory shared by the CPU and the GPU. About 121 GB of it is usable. The number that decides speed is the memory bandwidth, about 273 GB per second.
+
+**Why bandwidth decides.** To write one token, the chip has to read every weight that token uses. A dense model with 70 GB of weights could be read at most four times a second, so it can't beat four tokens per second without tricks. A mixture-of-experts model with the same 70 GB might touch only 5 GB per token. So on this machine the useful question isn't "how big is the model?" but "how much of it is *active*?"
+
+## The baseline
+
+This is Qwen4-35B-A3B in FP8 on vLLM, the model that has been serving everything here since 2026-12-05. It has 35B parameters with 3B active per token.
+
+<BarChart
+  title="Writing speed barely changes with a longer prompt"
+  unit="tok/s"
+  rows={base.context.map((r) => ({
+    label: `${Math.round(r.prompt_tokens / 1000)}K tokens of prompt`,
+    value: Math.round(r.decode_tok_s * 10) / 10,
+    note: `Range over ${base.repeats} runs: ${r.decode_min} to ${r.decode_max} tok/s`,
+  }))}
+  caption="Decode speed for one request at a time, median of 3 runs. Measured 2026-12-24."
+/>
+
+<BarChart
+  title="Waiting for the first token does change"
+  unit="s"
+  rows={[
+    ...base.context.map((r) => ({
+      label: `${Math.round(r.prompt_tokens / 1000)}K tokens, new prompt`,
+      value: Math.round(r.ttft_s * 10) / 10,
+      note: `Prompt read at about ${Math.round(r.prefill_tok_s).toLocaleString('en-US')} tok/s`,
+    })),
+    {
+      label: `${Math.round(base.cached.prompt_tokens / 1000)}K tokens, seen before`,
+      value: Math.round(base.cached.warm_ttft_s * 10) / 10,
+      note: `The same prompt sent twice: ${base.cached.cold_ttft_s.toFixed(1)} s the first time`,
+      muted: true,
+    },
+  ]}
+  caption="Time to first token. The gray bar is the prefix cache at work."
+/>
+
+What I take from this:
+
+- **About 38 to 40 tokens per second, whether the prompt is 1K or 90K tokens.** Only 10 of this model's 40 layers use full attention, so a long context costs little while writing.
+- **A fresh 90K prompt takes about 21 seconds to read.** After that, the prefix cache does the heavy lifting: a 31K prompt it has already seen starts in 0.4 seconds. Agents resend their whole history every turn, so for agent work the cache matters more than raw speed.
+- **Parallel requests share the machine.** Two at once give 55 tok/s in total and four give 84. Each of the four then writes at about 24 tok/s.
+- **Fewer than half of the speculative guesses land.** The model guesses three tokens ahead, and 47% are accepted. On SGLang, [guessing one ahead was faster](./engines.mdx#who-is-faster-on-a-spark).
+
+**How it was measured:** [`scripts/llm-bench.py`](https://github.com/briancaffey/home-lab/blob/main/scripts/llm-bench.py), run on the Spark against the live service while it was otherwise idle. It sends real text from this site and repo, starts every prompt with a random ID so nothing is cached, asks for 256 tokens at temperature 0, and repeats each point three times. It only uses the OpenAI-style API, so the same command measures every engine and model in this section. The speech model and the current embedding model were loaded on the same machine the whole time.
+
+:::warning[🔥 War story]
+**The GPU quietly lost most of its speed, and nothing reported it.** During these tests the Spark's GPU would drop to a fraction of its speed for about a minute at a time. A bare matrix-multiply loop fell from 94 to 11 TFLOPS, with no throttle reason shown. I ruled out the speech model, the embedder, the downloads and the CPU. Other owners describe [the same drop](https://forums.developer.nvidia.com/t/dgx-spark-performance-degradation-gpu-power-draw-issue/361294) and [a fix](https://forums.developer.nvidia.com/t/is-your-gb10-stuck-in-low-power-mode-a-free-45-second-check-healthy-vs-stuck-numbers-and-the-power-drain-fix/387029): shut down, unplug, wait, start again. After 20 minutes off, prompt reading went from about 2,900 tok/s to about 4,800. Later that evening, 15 runs in a row stayed between 3,700 and 5,100. That's better, not proof that it's gone, so my benchmark script now flags runs that look throttled.
+:::
+
+## Where things stand
+
+Everything on the shortlist is installed and has run here at least once:
+
+- **[Four models](./models.mdx#measured-here)**, from China, France and the US. Qwen4 is still the one that serves the house.
+- **[SGLang](./engines.mdx#who-is-faster-on-a-spark)**, next to vLLM, tested on the same Qwen4 file.
+- **[An embedder and a reranker](./embeddings.mdx#running-on-a2)** on a2's RTX 4090.
+
+Still open: the [agentic benchmarks](./benchmarks.mdx), and moving search over to the new embedder. That would give about 14 GB back to the Spark.
