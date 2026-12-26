@@ -148,10 +148,11 @@ spec:
             - -c
             - |
               DEST=/opt/data/plugins/hermes_otel
-              # A tag (hermes-otel-v2.2.0) or a commit. Pinned to the release
-              # tag: 2.2.0 = the Desktop agent picker, model-call phases and
-              # context line, and one log handler per profile (#838).
-              HERMES_OTEL_REF="hermes-otel-v2.2.0"
+              # A tag (hermes-otel-v2.3.0) or a commit. Pinned to the release
+              # tag: 2.3.0 adds suppress_mcp_traffic_spans (set in
+              # hermes-otel-config.yaml) and the Desktop setting that hides
+              # failed MCP connection traffic.
+              HERMES_OTEL_REF="hermes-otel-v2.3.0"
               TARBALL="https://api.github.com/repos/briancaffey/hermes-otel/tarball/${HERMES_OTEL_REF}"
               mkdir -p "$DEST"
               TMP=$(mktemp -d)

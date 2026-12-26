@@ -23,6 +23,10 @@ metadata:
   name: hermes-otel-config
 data:
   config.yaml: |
+    # Drop MCP connection spans sent outside a turn (pings, handshakes, tool
+    # listings, failed ones included) before any backend or the local store.
+    suppress_mcp_traffic_spans: true
+
     project_name: hermes-agent
     # Python logs → log-capable backends (none installed since 2026-12-06).
     capture_logs: true
