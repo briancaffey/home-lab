@@ -148,10 +148,10 @@ spec:
             - -c
             - |
               DEST=/opt/data/plugins/hermes_otel
-              # A tag (hermes-otel-v2.0.2) or a commit. Pinned to main at
-              # f6202755 = 2.0.2 + the 1.x upgrade fixes (#823, #824) that
-              # ship as 2.1.0; move to the hermes-otel-v2.1.0 tag once cut.
-              HERMES_OTEL_REF="f6202755b1d9b54a6d8d3eaaddf44a5079d6d109"
+              # A tag (hermes-otel-v2.2.0) or a commit. Pinned to the release
+              # tag: 2.2.0 = the Desktop agent picker, model-call phases and
+              # context line, and one log handler per profile (#838).
+              HERMES_OTEL_REF="hermes-otel-v2.2.0"
               TARBALL="https://api.github.com/repos/briancaffey/hermes-otel/tarball/${HERMES_OTEL_REF}"
               mkdir -p "$DEST"
               TMP=$(mktemp -d)
